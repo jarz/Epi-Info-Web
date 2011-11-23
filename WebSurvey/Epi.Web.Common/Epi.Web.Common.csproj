@@ -47,6 +47,7 @@
   <ItemGroup>
     <Compile Include="DTO\cSurveyRequest.cs" />
     <Compile Include="DTO\cSurveyRequestResult.cs" />
+    <Compile Include="DTO\cSurveyInfo.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
