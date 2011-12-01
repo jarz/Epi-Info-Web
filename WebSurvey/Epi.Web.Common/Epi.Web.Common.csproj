@@ -48,8 +48,8 @@
     <Compile Include="BusinessObject\SurveyInfoBO.cs" />
     <Compile Include="BusinessObject\SurveyRequestBO.cs" />
     <Compile Include="BusinessObject\SurveyRequestResultBO.cs" />
-    <Compile Include="DTO\SurveyRequestDTO.cs" />
-    <Compile Include="DTO\SurveyRequestResultDTO.cs" />
+    <Compile Include="Message\SurveyRequest.cs" />
+    <Compile Include="Message\SurveyRequestResponse.cs" />
     <Compile Include="DTO\SurveyInfoDTO.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
