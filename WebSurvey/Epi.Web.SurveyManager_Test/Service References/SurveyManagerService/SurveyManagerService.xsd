@@ -75,49 +75,4 @@
     </xs:sequence>
   </xs:complexType>
   <xs:element name="PublishInfoDTO" nillable="true" type="tns:PublishInfoDTO" />
-  <xs:complexType name="SurveyInfoRequest">
-    <xs:complexContent mixed="false">
-      <xs:extension base="tns:RequestBase">
-        <xs:sequence>
-          <xs:element minOccurs="0" name="Criteria" nillable="true" type="tns:SurveyInfoCriteria" />
-          <xs:element minOccurs="0" name="SurveyInfo" nillable="true" type="tns:SurveyInfoDTO" />
-        </xs:sequence>
-      </xs:extension>
-    </xs:complexContent>
-  </xs:complexType>
-  <xs:element name="SurveyInfoRequest" nillable="true" type="tns:SurveyInfoRequest" />
-  <xs:complexType name="SurveyInfoCriteria">
-    <xs:complexContent mixed="false">
-      <xs:extension base="tns:Criteria">
-        <xs:sequence>
-          <xs:element minOccurs="0" name="IncludeOrderStatistics" type="xs:boolean" />
-          <xs:element minOccurs="0" name="SurveyId" nillable="true" type="xs:string" />
-        </xs:sequence>
-      </xs:extension>
-    </xs:complexContent>
-  </xs:complexType>
-  <xs:element name="SurveyInfoCriteria" nillable="true" type="tns:SurveyInfoCriteria" />
-  <xs:complexType name="Criteria">
-    <xs:sequence>
-      <xs:element minOccurs="0" name="SortExpression" nillable="true" type="xs:string" />
-    </xs:sequence>
-  </xs:complexType>
-  <xs:element name="Criteria" nillable="true" type="tns:Criteria" />
-  <xs:complexType name="SurveyInfoResponse">
-    <xs:complexContent mixed="false">
-      <xs:extension base="tns:ResponseBase">
-        <xs:sequence>
-          <xs:element minOccurs="0" name="SurveyInfo" nillable="true" type="tns:SurveyInfoDTO" />
-          <xs:element minOccurs="0" name="SurveyInfoList" nillable="true" type="tns:ArrayOfSurveyInfoDTO" />
-        </xs:sequence>
-      </xs:extension>
-    </xs:complexContent>
-  </xs:complexType>
-  <xs:element name="SurveyInfoResponse" nillable="true" type="tns:SurveyInfoResponse" />
-  <xs:complexType name="ArrayOfSurveyInfoDTO">
-    <xs:sequence>
-      <xs:element minOccurs="0" maxOccurs="unbounded" name="SurveyInfoDTO" nillable="true" type="tns:SurveyInfoDTO" />
-    </xs:sequence>
-  </xs:complexType>
-  <xs:element name="ArrayOfSurveyInfoDTO" nillable="true" type="tns:ArrayOfSurveyInfoDTO" />
 </xs:schema>
