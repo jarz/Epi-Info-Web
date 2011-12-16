@@ -11,7 +11,7 @@ namespace Epi.Web.Common.BusinessObject
         public string SurveyId { get; set; }
         public DateTime DateLastUpdated { get; set; }
         public DateTime DateCompleted { get; set; }
-        public bool IsCompleted { get; set; }
+        public int Status { get; set; }
         public string XML { get; set; }
     }
 }
