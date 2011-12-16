@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Web;
 using Epi.Web.Repositories.Core;
-using Epi.Web.ActionServiceClient;
+using Epi.Web.DataServiceClient;
 using Epi.Web.Common.Message;
 
 namespace Epi.Web.Repositories
@@ -13,9 +13,9 @@ namespace Epi.Web.Repositories
 
 
 
-        private Epi.Web.ActionServiceClient.IDataService _iSurveyManager;
+        private Epi.Web.DataServiceClient.IDataService _iSurveyManager;
 
-        public SurveyInfoRepository(Epi.Web.ActionServiceClient.IDataService iSurveyManager)
+        public SurveyInfoRepository(Epi.Web.DataServiceClient.IDataService iSurveyManager)
         {
             _iSurveyManager = iSurveyManager;
         }
