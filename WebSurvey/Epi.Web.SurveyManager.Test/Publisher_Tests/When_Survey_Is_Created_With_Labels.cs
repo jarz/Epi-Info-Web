@@ -26,8 +26,8 @@ namespace Epi.Web.SurveyManager.Test.Publisher_Tests
             SurveyDataProvider DataObj = new SurveyDataProvider();//Get Data
 
             SurveyRequestBO objSurveyRequestBO;
-            SurveyRequestResultBO objSurveyResponseBO;
-            SurveyInfoBO objSurveyInfoBO;
+            SurveyRequestResultBO objSurveyResponseBO  ;
+            SurveyInfoBO objSurveyInfoBO = new SurveyInfoBO ();
             string TemplateXML;
             string surveyURL;
             string surveyID = string.Empty;
@@ -40,7 +40,10 @@ namespace Epi.Web.SurveyManager.Test.Publisher_Tests
 
             TemplateXML = objSurveyRequestBO.TemplateXML;
 
-            objSurveyResponseBO = objPublisher.PublishSurvey(objSurveyRequestBO);// publish survey and get Response back
+           // objSurveyResponseBO = objPublisher.PublishSurvey(objSurveyRequestBO);// publish survey and get Response back
+            objSurveyInfoBO = DataObj.CreateSurveyInfoBOObject(); 
+            objSurveyResponseBO = objPublisher.PublishSurvey(objSurveyInfoBO);//Publish Survey Takes SurveyInfoBO
+
 
             surveyURL = objSurveyResponseBO.URL;
             surveyID = surveyURL.Substring(surveyURL.LastIndexOf('/') + 1);  //Get the ID from Url. 
