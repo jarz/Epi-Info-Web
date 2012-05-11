@@ -121,23 +121,33 @@ namespace MvcDynamicForms.Fields
 
             ControlClass.Append("validate[");
 
-            
+
             if ((!string.IsNullOrEmpty(GetRightDateFormat(Lower).ToString()) && (!string.IsNullOrEmpty(GetRightDateFormat(Upper).ToString()))))
             {
 
-             //   ControlClass.Append("customDate[date],future[" + GetRightDateFormat(Lower).ToString() + "],past[" + GetRightDateFormat(Upper).ToString() + "],");
+                //   ControlClass.Append("customDate[date],future[" + GetRightDateFormat(Lower).ToString() + "],past[" + GetRightDateFormat(Upper).ToString() + "],");
                 //dateRange
                 ControlClass.Append("customDate[date],datePickerRange, " + GetRightDateFormat(Lower).ToString() + "," + GetRightDateFormat(Upper).ToString() + ",");
+                if (_IsRequired == true)
+                {
+
+                    ControlClass.Append("required"); // working fine
+
+                }
+                ControlClass.Append("] text-input datepicker");
+
+                return ControlClass.ToString();
+
             }
-          if (_IsRequired == true)
+            else
             {
-
-            ControlClass.Append("required"); // working fine
-
-             }
-            ControlClass.Append("] text-input datepicker");
-
-            return ControlClass.ToString();
+                if (_IsRequired == true)
+                {
+                    ControlClass.Append("required,custom[date]]");
+                }
+                return ControlClass.ToString();
+            }
+         
 
         }
 
