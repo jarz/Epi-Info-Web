@@ -1,6 +1,5 @@
 ﻿using System.Collections.Generic;
 using System.Runtime.Serialization;
-
 using Epi.Web.Common.MessageBase;
 using Epi.Web.Common.DTO;
 
