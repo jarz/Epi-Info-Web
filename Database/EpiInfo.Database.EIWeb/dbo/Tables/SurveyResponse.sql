@@ -7,6 +7,8 @@
 	[ResponseXML] [xml] NOT NULL,
 	[ResponsePasscode] [nvarchar](30) NULL,
 	[ResponseXMLSize] [bigint] NULL,
+	[ResponseJsonSize] [bigint] NULL,
+	[ResponseJson] [nvarchar](max) NULL,
 	[DateCreated] [datetime2](7) NOT NULL,
 	[IsDraftMode] [bit] NOT NULL,
 	[IsLocked] [bit] NOT NULL CONSTRAINT [DF_SurveyResponse_IsLocked]  DEFAULT ((0)),
