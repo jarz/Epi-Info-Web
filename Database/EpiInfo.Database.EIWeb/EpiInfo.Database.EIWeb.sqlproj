@@ -82,6 +82,8 @@
     <Build Include="dbo\Tables\Role.sql" />
     <Build Include="dbo\Tables\SharedCanvases.sql" />
     <Build Include="dbo\Tables\SurveyMetaData.sql" />
+    <Build Include="dbo\Tables\SurveyReportsInfo.sql" />
+    <Build Include="dbo\Tables\SurveyReports.sql" />
     <Build Include="dbo\Tables\SurveyMetadataOrganization.sql" />
     <Build Include="dbo\Tables\SurveyMetaDataTransform.sql" />
     <Build Include="dbo\Tables\SurveyMetaDataUser.sql" />
