@@ -51,7 +51,8 @@ jobs:
       - name: Verify DACPAC output
         shell: pwsh
         run: |
-          $dacpac = Join-Path $env:GITHUB_WORKSPACE 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\bin\Release\EpiInfo.Database.EIWeb.dacpac'
+          $workspace = Join-Path $env:GITHUB_WORKSPACE 'Epi-Info-Workspace'
+          $dacpac = Join-Path $workspace 'artifacts\bin\Database\Release\EpiInfo.Database.EIWeb.dacpac'
           if (-not (Test-Path -LiteralPath $dacpac)) {
             throw "Database build did not produce the expected DACPAC: $dacpac"
           }
