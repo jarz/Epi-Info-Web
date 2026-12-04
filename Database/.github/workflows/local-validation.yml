@@ -1,0 +1,70 @@
+name: Database Local Validation
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-validation:
+    name: Compile SQL database model
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Epi-Info-Database-Web
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarz/Epi-Info-Workspace
+          ref: c2fc01921a98c4516ccdd791e00726afd7b2a9eb
+          path: Epi-Info-Workspace
+
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+
+      - name: Prepare legacy framework reference assemblies
+        shell: pwsh
+        run: |
+          $workspace = Join-Path $env:GITHUB_WORKSPACE 'Epi-Info-Workspace'
+          & (Join-Path $workspace 'eng\Initialize-Build.ps1')
+
+      - name: Rebuild database schema project
+        shell: pwsh
+        run: |
+          $workspace = Join-Path $env:GITHUB_WORKSPACE 'Epi-Info-Workspace'
+          & (Join-Path $workspace 'eng\Invoke-Build.ps1') `
+            -Repository Database `
+            -Root $env:GITHUB_WORKSPACE `
+            -SkipRestore `
+            -Rebuild
+
+      - name: Verify DACPAC output
+        shell: pwsh
+        run: |
+          $dacpac = Join-Path $env:GITHUB_WORKSPACE 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\bin\Release\EpiInfo.Database.EIWeb.dacpac'
+          if (-not (Test-Path -LiteralPath $dacpac)) {
+            throw "Database build did not produce the expected DACPAC: $dacpac"
+          }
+          if ((Get-Item -LiteralPath $dacpac).Length -le 0) {
+            throw "Database build produced an empty DACPAC: $dacpac"
+          }
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-local-build
+          path: |
+            Epi-Info-Workspace/artifacts/build/Database-build.log
+            Epi-Info-Workspace/artifacts/build/Database-result.json
+          if-no-files-found: warn
