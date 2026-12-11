@@ -125,9 +125,9 @@
       },
       "Microsoft.Data.Edm": {
         "type": "Direct",
-        "requested": "[5.6.2, )",
-        "resolved": "5.6.2",
-        "contentHash": "jWP4yPWTgMS1I0J73iIvPXRo4wzsqKKKGOyeh3xOEu6m4/t/hWLgd3UsmQmB0ycvHF6ru6J2mDlv+C41xaw0lw=="
+        "requested": "[5.8.4, )",
+        "resolved": "5.8.4",
+        "contentHash": "pTN7J6ep8upUZFWGPnFL47j+kRN3ihKra+mDdqDmC2HN0AIuVAE6Dd/0IAqAUpKJc6uo5p5wNlCVn2eweAYhQQ=="
       },
       "Microsoft.Data.OData": {
         "type": "Direct",
@@ -141,11 +141,11 @@
       },
       "Microsoft.Data.Services.Client": {
         "type": "Direct",
-        "requested": "[5.6.2, )",
-        "resolved": "5.6.2",
-        "contentHash": "IUofwHAdPGP/NauOaZUcnNGtg9GXWUOEVhlHHIwKWA1wSQmcmUbvCLZ83+ocQqSiK9IOyJrFhOclU3PoKwg0Ew==",
+        "requested": "[5.8.4, )",
+        "resolved": "5.8.4",
+        "contentHash": "bE4FoExm+erO/aeHXRf90QbPXrZA1fftwU65k7caZn7pnTzdj6S6bLA/cYKBKhEex71repqy3hu6k5vRyV/41w==",
         "dependencies": {
-          "Microsoft.Data.OData": "[5.6.2]"
+          "Microsoft.Data.OData": "[5.8.4]"
         }
       },
       "Microsoft.Web.Infrastructure": {
@@ -174,9 +174,9 @@
       },
       "System.Spatial": {
         "type": "Direct",
-        "requested": "[5.6.2, )",
-        "resolved": "5.6.2",
-        "contentHash": "1uQgiOxpRXWZnPt0uRjAaQ71J5oVz/v88wBcDLlJGZh7QPAnmGQxOe8Fc6WYVWprOXipTTdpMAaPjGTfrRFQ8g=="
+        "requested": "[5.8.4, )",
+        "resolved": "5.8.4",
+        "contentHash": "0xPUcjZX/SlFA34BeXGC3oPX0wX98ndJApYjdDnisWubuAprbqAX8mRPoM10vFfUE6VQyyBj7u2we7be52D+BQ=="
       },
       "Unity": {
         "type": "Direct",
