@@ -1,0 +1,77 @@
+name: Synthetic web validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out the product revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Epi-Info-Survey-API
+          persist-credentials: false
+          clean: false
+      - name: Reject committed package and build caches
+        shell: powershell
+        working-directory: Epi-Info-Survey-API
+        run: |
+          $files = @(git ls-files)
+          if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
+          $payloads = @($files | Where-Object { $_ -match '(^|/)(packages|node_modules|bin|obj)/|(^|/)\.nuget/NuGet\.(exe|targets)$' })
+          if ($payloads.Count) { throw "Restore and generated build payloads must not be committed: $($payloads -join ', ')" }
+      - name: Check out the database schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarz/Epi-Info-Database-Web
+          ref: bdfe8ae2556ca03d07d896254aaf97410ddebf19
+          path: Epi-Info-Database-Web
+          persist-credentials: false
+          clean: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.5
+      - name: Build and run synthetic validation
+        shell: powershell
+        working-directory: Epi-Info-Survey-API
+        run: .\eng\Invoke-SurveyApiCiValidation.ps1
+      - name: Set up .NET SDK for portable tests
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.404
+      - name: Test portable authentication
+        shell: powershell
+        working-directory: Epi-Info-Survey-API/portable
+        run: |
+          $project = '.\Epi.Web.SurveyAPI.Security.Tests\Epi.Web.SurveyAPI.Security.Tests.csproj'
+          dotnet restore $project --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw 'Portable security restore failed.' }
+          dotnet test $project --configuration Release --no-restore --logger 'trx;LogFileName=portable-security.trx' --results-directory $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Portable security tests failed.' }
+          [xml]$result = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'portable-security.trx') -Raw
+          $counts = $result.TestRun.ResultSummary.Counters
+          if ([int]$counts.total -lt 2 -or [int]$counts.executed -ne [int]$counts.total -or [int]$counts.passed -ne [int]$counts.total -or [int]$counts.failed -ne 0) {
+            throw 'Portable security test discovery or execution was incomplete.'
+          }
+      - name: Test modern pilot dispatch
+        shell: powershell
+        working-directory: Epi-Info-Survey-API/modern
+        run: |
+          $project = '.\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj'
+          dotnet restore $project --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw 'Modern pilot restore failed.' }
+          dotnet test $project --configuration Release --no-restore --filter 'TestCategory!=LegacyIisIntegration' --logger 'trx;LogFileName=modern-pilot.trx' --results-directory $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Modern pilot tests failed.' }
+          [xml]$result = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'modern-pilot.trx') -Raw
+          $counts = $result.TestRun.ResultSummary.Counters
+          if ([int]$counts.total -lt 4 -or [int]$counts.executed -ne [int]$counts.total -or [int]$counts.passed -ne [int]$counts.total -or [int]$counts.failed -ne 0) {
+            throw 'Modern pilot test discovery or execution was incomplete.'
+          }

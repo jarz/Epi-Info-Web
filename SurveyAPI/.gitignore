@@ -1,0 +1,8 @@
+**/obj/
+**/bin/
+**/[Pp]ackages/
+**/node_modules/
+artifacts/
+scratch/
+.nuget/NuGet.exe
+.nuget/NuGet.targets
