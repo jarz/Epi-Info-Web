@@ -1,8 +1,10 @@
 # Epi Info Web
 
 This repository contains the Web Enter, Web Survey, and Survey API products.
-Their application solutions, dependency versions, CI lanes, and release
-artifacts remain separate.
+Their application solutions, CI lanes, and release artifacts remain separate.
+Web Enter and Web Survey share common NuGet version pins from
+[eng/SharedWebProductPackages.props](eng/SharedWebProductPackages.props);
+product-specific packages and Survey API dependencies remain separately pinned.
 
 - [Web Enter](WebEnter/README.md)
 - [Web Survey](WebSurvey/README.md)
