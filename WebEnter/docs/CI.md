@@ -7,6 +7,13 @@ runs nightly and by manual dispatch. Workflow definitions live at the combined
 repository root; the Web Enter-specific build, test, packaging, browser, and
 hosted-probe tooling remains under `WebEnter/`.
 
+CheckCodeEngine C# implementation sources shared with Web Survey live under
+[`Shared\Epi.Web.CheckCodeEngine`](../../Shared/Epi.Web.CheckCodeEngine). The
+Web Enter project compiles those sources into its own assembly through the
+shared legacy-MSBuild props file. The six divergent rules, assembly metadata,
+project file, `app.config`, grammar resources, vendor DLLs, and JavaScript
+runtimes remain product-local.
+
 The exhaustive workflow executes baseline/current differential
 comparisons in three shards (edge, mobile, desktop engines) using
 `eng\Invoke-WebEnterExhaustiveSuite.ps1 -Target Both`. The suite is pinned to

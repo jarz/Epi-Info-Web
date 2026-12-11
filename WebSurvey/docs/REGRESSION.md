@@ -7,6 +7,13 @@ remaining acceptance cases, not a claim of exhaustive coverage. Keep it current
 when adding a route, field, check-code feature, integration or service version.
 Use [CI.md](CI.md) for executable commands.
 
+CheckCodeEngine C# implementation sources shared with Web Enter live under
+[`Shared\Epi.Web.CheckCodeEngine`](../../Shared/Epi.Web.CheckCodeEngine). The
+Web Survey project compiles those sources into its own assembly through the
+shared legacy-MSBuild props file. The six divergent rules, assembly metadata,
+project file, `app.config`, grammar resources, vendor DLLs, and JavaScript
+runtimes remain product-local.
+
 ## Coverage ledger
 
 Owner roles are responsibilities to assign before release, not approvals.

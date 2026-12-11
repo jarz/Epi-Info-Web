@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="12.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)cAST.cs">
+      <Link>cAST.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)cCOMDLL.cs">
+      <Link>cCOMDLL.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)cNETDLL.cs">
+      <Link>cNETDLL.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)cSymbol.cs">
+      <Link>cSymbol.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)cSymbolTable.cs">
+      <Link>cSymbolTable.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)EnterRule.cs">
+      <Link>EnterRule.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)EpiInfo7EventGrammar.cs">
+      <Link>EpiInfo7EventGrammar.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)IDLLClass.cs">
+      <Link>IDLLClass.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)IEnterCheckCode.cs">
+      <Link>IEnterCheckCode.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)PluginVariable.cs">
+      <Link>PluginVariable.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\EpiFunctions.cs">
+      <Link>Rules\EpiFunctions.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Abs.cs">
+      <Link>Rules\Functions\Rule_Abs.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Cos.cs">
+      <Link>Rules\Functions\Rule_Cos.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_DateDiff.cs">
+      <Link>Rules\Functions\Rule_DateDiff.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_DatePart.cs">
+      <Link>Rules\Functions\Rule_DatePart.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Day.cs">
+      <Link>Rules\Functions\Rule_Day.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Days.cs">
+      <Link>Rules\Functions\Rule_Days.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Environ.cs">
+      <Link>Rules\Functions\Rule_Environ.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_EPIWEEK.cs">
+      <Link>Rules\Functions\Rule_EPIWEEK.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Exists.cs">
+      <Link>Rules\Functions\Rule_Exists.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Exp_Func.cs">
+      <Link>Rules\Functions\Rule_Exp_Func.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_FileDate.cs">
+      <Link>Rules\Functions\Rule_FileDate.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_FindText.cs">
+      <Link>Rules\Functions\Rule_FindText.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Format.cs">
+      <Link>Rules\Functions\Rule_Format.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Hour.cs">
+      <Link>Rules\Functions\Rule_Hour.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Hours.cs">
+      <Link>Rules\Functions\Rule_Hours.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_LineBreak.cs">
+      <Link>Rules\Functions\Rule_LineBreak.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_LN_Func.cs">
+      <Link>Rules\Functions\Rule_LN_Func.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_LOG_Func.cs">
+      <Link>Rules\Functions\Rule_LOG_Func.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Minute.cs">
+      <Link>Rules\Functions\Rule_Minute.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Minutes.cs">
+      <Link>Rules\Functions\Rule_Minutes.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Month.cs">
+      <Link>Rules\Functions\Rule_Month.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Months.cs">
+      <Link>Rules\Functions\Rule_Months.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_NumToDate.cs">
+      <Link>Rules\Functions\Rule_NumToDate.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_NumToTime.cs">
+      <Link>Rules\Functions\Rule_NumToTime.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_PFROMZ.cs">
+      <Link>Rules\Functions\Rule_PFROMZ.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_RecordCount.cs">
+      <Link>Rules\Functions\Rule_RecordCount.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Rnd.cs">
+      <Link>Rules\Functions\Rule_Rnd.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Round.cs">
+      <Link>Rules\Functions\Rule_Round.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Second.cs">
+      <Link>Rules\Functions\Rule_Second.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Seconds.cs">
+      <Link>Rules\Functions\Rule_Seconds.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Sin.cs">
+      <Link>Rules\Functions\Rule_Sin.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Step.cs">
+      <Link>Rules\Functions\Rule_Step.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_STRLEN.cs">
+      <Link>Rules\Functions\Rule_STRLEN.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Substring.cs">
+      <Link>Rules\Functions\Rule_Substring.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_SystemTime.cs">
+      <Link>Rules\Functions\Rule_SystemTime.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Tan.cs">
+      <Link>Rules\Functions\Rule_Tan.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_TRUNC.cs">
+      <Link>Rules\Functions\Rule_TRUNC.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_TxtToDate.cs">
+      <Link>Rules\Functions\Rule_TxtToDate.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_TxtToNum.cs">
+      <Link>Rules\Functions\Rule_TxtToNum.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_UpperCase.cs">
+      <Link>Rules\Functions\Rule_UpperCase.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Year.cs">
+      <Link>Rules\Functions\Rule_Year.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_Years.cs">
+      <Link>Rules\Functions\Rule_Years.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Functions\Rule_ZSCORE.cs">
+      <Link>Rules\Functions\Rule_ZSCORE.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_AddExp.cs">
+      <Link>Rules\Rule_AddExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Always.cs">
+      <Link>Rules\Rule_Always.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_AndExp.cs">
+      <Link>Rules\Rule_AndExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Assign_DLL_Statement.cs">
+      <Link>Rules\Rule_Assign_DLL_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_AutoSearch.cs">
+      <Link>Rules\Rule_AutoSearch.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Beep.cs">
+      <Link>Rules\Rule_Beep.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Begin_After_Statement.cs">
+      <Link>Rules\Rule_Begin_After_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Begin_Before_Statement.cs">
+      <Link>Rules\Rule_Begin_Before_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Begin_Click_Statement.cs">
+      <Link>Rules\Rule_Begin_Click_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_CheckCodeBlock.cs">
+      <Link>Rules\Rule_CheckCodeBlock.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_CheckCodeBlocks.cs">
+      <Link>Rules\Rule_CheckCodeBlocks.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Clear.cs">
+      <Link>Rules\Rule_Clear.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_CommentLine.cs">
+      <Link>Rules\Rule_CommentLine.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_CompareExp.cs">
+      <Link>Rules\Rule_CompareExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_ConcatExp.cs">
+      <Link>Rules\Rule_ConcatExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Define_Statement_Group.cs">
+      <Link>Rules\Rule_Define_Statement_Group.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Define_Statement_Type.cs">
+      <Link>Rules\Rule_Define_Statement_Type.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Define.cs">
+      <Link>Rules\Rule_Define.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_DefineVariables_Statement.cs">
+      <Link>Rules\Rule_DefineVariables_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Dialog.cs">
+      <Link>Rules\Rule_Dialog.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Disable.cs">
+      <Link>Rules\Rule_Disable.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_DLL_Statement.cs">
+      <Link>Rules\Rule_DLL_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Else_If_Statement.cs">
+      <Link>Rules\Rule_Else_If_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Enable.cs">
+      <Link>Rules\Rule_Enable.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Execute.cs">
+      <Link>Rules\Rule_Execute.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Expression.cs">
+      <Link>Rules\Rule_Expression.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_ExprList.cs">
+      <Link>Rules\Rule_ExprList.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Field_Checkcode_Statement.cs">
+      <Link>Rules\Rule_Field_Checkcode_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Geocode.cs">
+      <Link>Rules\Rule_Geocode.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Help.cs">
+      <Link>Rules\Rule_Help.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Hide.cs">
+      <Link>Rules\Rule_Hide.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Highlight.cs">
+      <Link>Rules\Rule_Highlight.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_If_Then_Else_End.cs">
+      <Link>Rules\Rule_If_Then_Else_End.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_MultExp.cs">
+      <Link>Rules\Rule_MultExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_NegateExp.cs">
+      <Link>Rules\Rule_NegateExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_NewRecord.cs">
+      <Link>Rules\Rule_NewRecord.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_NotExp.cs">
+      <Link>Rules\Rule_NotExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Page_Checkcode_Statement.cs">
+      <Link>Rules\Rule_Page_Checkcode_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_PowExp.cs">
+      <Link>Rules\Rule_PowExp.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Program.cs">
+      <Link>Rules\Rule_Program.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Quit.cs">
+      <Link>Rules\Rule_Quit.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Record_Checkcode_Statement.cs">
+      <Link>Rules\Rule_Record_Checkcode_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_SetNOTRequired.cs">
+      <Link>Rules\Rule_SetNOTRequired.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_SetRequired.cs">
+      <Link>Rules\Rule_SetRequired.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Statement.cs">
+      <Link>Rules\Rule_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Statements.cs">
+      <Link>Rules\Rule_Statements.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Undefine.cs">
+      <Link>Rules\Rule_Undefine.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_UnHide.cs">
+      <Link>Rules\Rule_UnHide.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_UnHighlight.cs">
+      <Link>Rules\Rule_UnHighlight.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_Value.cs">
+      <Link>Rules\Rule_Value.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Rules\Rule_View_Checkcode_Statement.cs">
+      <Link>Rules\Rule_View_Checkcode_Statement.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)Util.cs">
+      <Link>Util.cs</Link>
+    </Compile>
+  </ItemGroup>
+</Project>
