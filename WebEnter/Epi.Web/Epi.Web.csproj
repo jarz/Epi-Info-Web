@@ -85,7 +85,7 @@
     <Reference Include="System.EnterpriseServices" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Xml.Linq" />
-    <PackageReference Include="CommonServiceLocator" VersionOverride="1.0.0" />
+    <PackageReference Include="CommonServiceLocator" />
     <PackageReference Include="EntityFramework" />
     <PackageReference Include="knockoutjs" />
     <PackageReference Include="Microsoft.AspNet.Cors" />
@@ -106,7 +106,7 @@
     <PackageReference Include="Modernizr" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
-    <PackageReference Include="Unity" VersionOverride="2.1.505.0" />
+    <PackageReference Include="Unity" />
     <PackageReference Include="Unity.Mvc3" />
     <PackageReference Include="WebGrease" />
   </ItemGroup>

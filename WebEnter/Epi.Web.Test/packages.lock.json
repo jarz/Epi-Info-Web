@@ -197,11 +197,9 @@
       "epi.web.bll": {
         "type": "Project",
         "dependencies": {
-          "CommonServiceLocator": "[1.3.0, )",
           "Epi.Web.EF": "[1.0.0, )",
           "Epi.Web.Enter.Common": "[1.0.0, )",
-          "Epi.Web.Interfaces": "[1.0.0, )",
-          "Unity": "[4.0.1, )"
+          "Epi.Web.Interfaces": "[1.0.0, )"
         }
       },
       "epi.web.checkcodeengine": {
@@ -293,9 +291,9 @@
       },
       "CommonServiceLocator": {
         "type": "CentralTransitive",
-        "requested": "[1.3.0, )",
-        "resolved": "1.3.0",
-        "contentHash": "fbjO0SNwbOFPdwVfyqv+B7gIJ2CVBOFPKqn1mDDECK7KER8jFaOdcvroFYoAHa0ktPbxi5s+15qOLnA96f8GSA=="
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "RJjv0yxm+Fk/ak/CVMTGr0ng7g/nudkVYos4eQrIDpth3BdE1j7J2ddRm8FXtOoIZbgDqTU6hKq5zoackwL3HQ=="
       },
       "EnterpriseLibrary.TransientFaultHandling": {
         "type": "CentralTransitive",
@@ -436,11 +434,11 @@
       },
       "Unity": {
         "type": "CentralTransitive",
-        "requested": "[4.0.1, )",
-        "resolved": "4.0.1",
-        "contentHash": "FQxLlryE47Y5xY7wJfToUrwtyLsgNJK0jK6sPfNC3YUsjzSX7ILXLA4EX8zVxFPOaIMTJBXRIKrnQ/lsECLufg==",
+        "requested": "[2.1.505, )",
+        "resolved": "2.1.505",
+        "contentHash": "nln8FUuLPocfHTGiXsCDSFCr/K5yCTIkrQdhWy9DPfGQea++hU5Ko84mpuTL6BzhT/SfIhhBrGMhlxzN59bY/A==",
         "dependencies": {
-          "CommonServiceLocator": "1.3.0"
+          "CommonServiceLocator": "1.0.0"
         }
       },
       "Unity.Mvc3": {

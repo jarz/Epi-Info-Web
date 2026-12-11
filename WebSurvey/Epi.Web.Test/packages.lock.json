@@ -197,12 +197,10 @@
       "epi.web.bll": {
         "type": "Project",
         "dependencies": {
-          "CommonServiceLocator": "[1.0.0, )",
           "EPPlus": "[4.0.5, )",
           "Epi.Web.Common": "[1.0.0, )",
           "Epi.Web.EF": "[1.0.0, )",
-          "Epi.Web.Interfaces": "[1.0.0, )",
-          "Unity": "[2.1.505, )"
+          "Epi.Web.Interfaces": "[1.0.0, )"
         }
       },
       "epi.web.checkcodeengine": {

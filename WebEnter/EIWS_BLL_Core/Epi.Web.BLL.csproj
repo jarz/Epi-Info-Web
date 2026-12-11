@@ -77,11 +77,5 @@
       <Name>Epi.Web.Interfaces</Name>
     </ProjectReference>
   </ItemGroup>
-  <ItemGroup>
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="CommonServiceLocator" />
-    <PackageReference Include="Unity" />
-  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

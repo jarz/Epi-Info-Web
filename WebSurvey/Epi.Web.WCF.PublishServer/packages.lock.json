@@ -11,12 +11,10 @@
       "epi.web.bll": {
         "type": "Project",
         "dependencies": {
-          "CommonServiceLocator": "[1.0.0, )",
           "EPPlus": "[4.0.5, )",
           "Epi.Web.Common": "[1.0.0, )",
           "Epi.Web.EF": "[1.0.0, )",
-          "Epi.Web.Interfaces": "[1.0.0, )",
-          "Unity": "[2.1.505, )"
+          "Epi.Web.Interfaces": "[1.0.0, )"
         }
       },
       "epi.web.common": {
@@ -49,12 +47,6 @@
           "Epi.Web.Interfaces": "[1.0.0, )"
         }
       },
-      "CommonServiceLocator": {
-        "type": "CentralTransitive",
-        "requested": "[1.0.0, )",
-        "resolved": "1.0.0",
-        "contentHash": "RJjv0yxm+Fk/ak/CVMTGr0ng7g/nudkVYos4eQrIDpth3BdE1j7J2ddRm8FXtOoIZbgDqTU6hKq5zoackwL3HQ=="
-      },
       "EPPlus": {
         "type": "CentralTransitive",
         "requested": "[4.0.5, )",
@@ -66,15 +58,6 @@
         "requested": "[13.0.4, )",
         "resolved": "13.0.4",
         "contentHash": "pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A=="
-      },
-      "Unity": {
-        "type": "CentralTransitive",
-        "requested": "[2.1.505, )",
-        "resolved": "2.1.505",
-        "contentHash": "nln8FUuLPocfHTGiXsCDSFCr/K5yCTIkrQdhWy9DPfGQea++hU5Ko84mpuTL6BzhT/SfIhhBrGMhlxzN59bY/A==",
-        "dependencies": {
-          "CommonServiceLocator": "1.0.0"
-        }
       }
     },
     ".NETFramework,Version=v4.8/win": {},

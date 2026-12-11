@@ -195,11 +195,9 @@
       "epi.web.bll": {
         "type": "Project",
         "dependencies": {
-          "CommonServiceLocator": "[1.3.0, )",
           "Epi.Web.EF": "[1.0.0, )",
           "Epi.Web.Enter.Common": "[1.0.0, )",
-          "Epi.Web.Interfaces": "[1.0.0, )",
-          "Unity": "[4.0.1, )"
+          "Epi.Web.Interfaces": "[1.0.0, )"
         }
       },
       "epi.web.checkcodeengine": {

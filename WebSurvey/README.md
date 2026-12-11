@@ -23,6 +23,8 @@ The [test project](Epi.Web.Test/Epi.Web.Test.csproj) also uses locked PackageRef
 
 Generated `bin` and `obj` files are not tracked. The MVC host restores Unity
 2.1.505.0 and Unity.Mvc3 1.1, matching the DLLs in the earlier published site.
+Its Unity and CommonServiceLocator versions are shared with Web Enter; neither
+business-logic project directly references those packages.
 The plugin and parser references use the existing binaries in
 `Epi.Web.CheckCodeEngine`, not copies in the website's `bin` directory. These
 are still checked-in binary dependencies, not source or NuGet replacements.
