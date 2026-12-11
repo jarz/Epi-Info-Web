@@ -1,0 +1,658 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProductVersion>
+    </ProductVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{91794FFF-48C0-414F-933E-34412A29EEAC}</ProjectGuid>
+    <ProjectTypeGuids>{349c5851-65df-11da-9384-00065b846f21};{fae04ec0-301f-11d3-bf4b-00c04f79efbc}</ProjectTypeGuids>
+    <OutputType>Library</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>Epi.Web.MVC</RootNamespace>
+    <AssemblyName>Epi.Web.MVC</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <MvcBuildViews>false</MvcBuildViews>
+    <UseIISExpress>true</UseIISExpress>
+    <SccProjectName>%24/EpiInfoWebSurvey/Epi Info Web Survey/Epi.Web</SccProjectName>
+    <SccLocalPath>.</SccLocalPath>
+    <SccAuxPath>https://tfs.codeplex.com/tfs/tfs04</SccAuxPath>
+    <SccProvider>{4CA58AB2-18FA-4F8D-95D4-32DDF27D184C}</SccProvider>
+    <IISExpressSSLPort>
+    </IISExpressSSLPort>
+    <IISExpressAnonymousAuthentication>enabled</IISExpressAnonymousAuthentication>
+    <IISExpressWindowsAuthentication>disabled</IISExpressWindowsAuthentication>
+    <IISExpressUseClassicPipelineMode>false</IISExpressUseClassicPipelineMode>
+    <UseGlobalApplicationHostFile />
+    <SolutionDir Condition="$(SolutionDir) == '' Or $(SolutionDir) == '*Undefined*'">..\</SolutionDir>
+    <TargetFrameworkProfile />
+    <Use64BitIISExpress />
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <Prefer32Bit>false</Prefer32Bit>
+    <PublishDatabases>false</PublishDatabases>
+    <ExcludeGeneratedDebugSymbol>true</ExcludeGeneratedDebugSymbol>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The provider is loaded from Web.config and must be included in published output. -->
+    <Reference Include="EpiInfo.Plugin, Version=7.0.9.8, Culture=neutral, processorArchitecture=MSIL">
+      <SpecificVersion>False</SpecificVersion>
+      <HintPath>..\Epi.Web.CheckCodeEngine\EpiInfo.Plugin.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="Microsoft.Office.Interop.Excel, Version=15.0.0.0, Culture=neutral, PublicKeyToken=71e9bce111e9429c, processorArchitecture=MSIL">
+      <EmbedInteropTypes>True</EmbedInteropTypes>
+    </Reference>
+    <Reference Include="Microsoft.WindowsAzure.Diagnostics, Version=2.8.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35">
+      <Private>True</Private>
+    </Reference>
+    <Reference Include="Microsoft.WindowsAzure.ServiceRuntime, Version=2.7.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35">
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Caching" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.ServiceModel" />
+    <Reference Include="System.Web.DynamicData" />
+    <Reference Include="System.Web.Entity" />
+    <Reference Include="System.Web.ApplicationServices" />
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Abstractions" />
+    <Reference Include="System.Web.Routing" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Web.Services" />
+    <Reference Include="System.EnterpriseServices" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommonServiceLocator" />
+    <PackageReference Include="EntityFramework" />
+    <PackageReference Include="EPPlus" />
+    <PackageReference Include="ImranB.ModelBindingFix" />
+    <PackageReference Include="knockoutjs" />
+    <PackageReference Include="Microsoft.AspNet.Mvc" />
+    <PackageReference Include="Microsoft.AspNet.Providers" />
+    <PackageReference Include="Microsoft.AspNet.Providers.Core" />
+    <PackageReference Include="Microsoft.AspNet.Razor" />
+    <PackageReference Include="Microsoft.AspNet.Web.Optimization" />
+    <PackageReference Include="Microsoft.AspNet.WebApi" />
+    <PackageReference Include="Microsoft.AspNet.WebApi.Client" />
+    <PackageReference Include="Microsoft.AspNet.WebApi.Core" />
+    <PackageReference Include="Microsoft.AspNet.WebApi.WebHost" />
+    <PackageReference Include="Microsoft.AspNet.WebPages" />
+    <PackageReference Include="Microsoft.Data.Edm" />
+    <PackageReference Include="Microsoft.Data.OData" />
+    <PackageReference Include="Microsoft.Data.Services.Client" />
+    <PackageReference Include="Microsoft.Web.Infrastructure" />
+    <PackageReference Include="Microsoft.WindowsAzure.ConfigurationManager" />
+    <PackageReference Include="Modernizr" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="System.Spatial" />
+    <PackageReference Include="Unity" />
+    <PackageReference Include="Unity.Mvc3" />
+    <PackageReference Include="WebGrease" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="App_Start\BundleConfig.cs" />
+    <Compile Include="App_Start\DisplayModeConfig.cs" />
+    <Compile Include="App_Start\FilterConfig.cs" />
+    <Compile Include="App_Start\RouteConfig.cs" />
+    <Compile Include="App_Start\WebApiConfig.cs" />
+    <Compile Include="Bootstrapper.cs" />
+    <Compile Include="DataServiceClientAuthorization.cs" />
+    <Compile Include="Controllers\FormResponseController.cs" />
+    <Compile Include="Controllers\ReportController.cs" />
+    <Compile Include="Controllers\SurveyManagerController.cs" />
+    <Compile Include="Controllers\PrintController.cs" />
+    <Compile Include="Controllers\SurveyResponseController.cs" />
+    <Compile Include="MessageHandlers\APIKeyHandler.cs" />
+    <Compile Include="Models\BulkResponsesModel.cs" />
+    <Compile Include="Models\FormInfoModel.cs" />
+    <Compile Include="Models\FormResponseInfoModel.cs" />
+    <Compile Include="Models\PrintModel.cs" />
+    <Compile Include="Models\PrintResponseModel.cs" />
+    <Compile Include="Models\PublishModel.cs" />
+    <Compile Include="Models\RelateModel.cs" />
+    <Compile Include="Models\ReportModel.cs" />
+    <Compile Include="Models\ResponseModel.cs" />
+    <Compile Include="Models\SeachBoxModel.cs" />
+    <Compile Include="Models\SourceTableModel.cs" />
+    <Compile Include="Models\StateModel.cs" />
+    <Compile Include="Models\SurveyModel.cs" />
+    <Compile Include="Models\SurveyResponseApiModel.cs" />
+    <Compile Include="Repositories\CacheDependencyRepository.cs" />
+    <Compile Include="Constants\Constant.cs" />
+    <Compile Include="Controllers\AccountController.cs" />
+    <Compile Include="Controllers\FinalController.cs" />
+    <Compile Include="Controllers\HomeController.cs" />
+    <Compile Include="Controllers\LoginController.cs" />
+    <Compile Include="Controllers\PostController.cs" />
+    <Compile Include="Controllers\ResponseController.cs" />
+    <Compile Include="Controllers\SurveyController.cs" />
+    <Compile Include="Controllers\EIWSTController.cs" />
+    <Compile Include="Controllers\ViewSwitcherController.cs" />
+    <Compile Include="Facade\ISurveyFacade.cs" />
+    <Compile Include="Facade\SurveyFacade.cs" />
+    <Compile Include="Global.asax.cs">
+      <DependentUpon>Global.asax</DependentUpon>
+    </Compile>
+    <Compile Include="Models\AccountInfoModel.cs" />
+    <Compile Include="Models\Mapper.cs" />
+    <Compile Include="Models\Message.cs" />
+    <Compile Include="Models\Omniture.cs" />
+    <Compile Include="Models\PassCodeModel.cs" />
+    <Compile Include="Models\SurveyInfoModel.cs" />
+    <Compile Include="Models\SurveyResponseModel.cs" />
+    <Compile Include="Models\EIWSTModel.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Repositories\Core\ICacheDependancyRepository.cs" />
+    <Compile Include="Repositories\Core\IOrganizationAccountRepository.cs" />
+    <Compile Include="Repositories\Core\ISurveyResponseApiRepository.cs" />
+    <Compile Include="Repositories\IntegratedCacheDependencyRepository.cs" />
+    <Compile Include="Repositories\IntegratedOrganizationAccountRepository.cs" />
+    <Compile Include="Repositories\IntegratedReportInfoRepository.cs" />
+    <Compile Include="Repositories\IntegratedSurveyAnswerRepository.cs" />
+    <Compile Include="Repositories\IntegratedSurveyInfoRepository.cs" />
+    <Compile Include="Repositories\OrganizationAccountRepository.cs" />
+    <Compile Include="Repositories\Core\Criterion.cs" />
+    <Compile Include="Repositories\Core\IRepository.cs" />
+    <Compile Include="Repositories\Core\ISurveyInfoRepository.cs" />
+    <Compile Include="Repositories\Core\ISurveyAnswerRepository.cs" />
+    <Compile Include="Repositories\Core\RepositoryBase.cs" />
+    <Compile Include="Repositories\Core\IReportRepository.cs" />
+    <Compile Include="Repositories\ReportInfoRepository.cs" />
+    <Compile Include="Repositories\SurveyAnswerRepository.cs" />
+    <Compile Include="Repositories\SurveyInfoRepository.cs" />
+    <Compile Include="Repositories\SurveyResponseApiRepository.cs" />
+    <Compile Include="Resolver\UnityResolver.cs" />
+    <Compile Include="Service References\DataServiceClient\Reference.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>Reference.svcmap</DependentUpon>
+    </Compile>
+    <Compile Include="Utility\CacheUtility.cs" />
+    <Compile Include="Utility\FormProviderBase.cs" />
+    <Compile Include="Utility\ExceptionMessage.cs" />
+    <Compile Include="Utility\FormProvider.cs" />
+    <Compile Include="Utility\OmnitureHelper.cs" />
+    <Compile Include="Utility\ProxyDependency.cs" />
+    <Compile Include="Utility\ProxyDependencyReference.cs" />
+    <Compile Include="Utility\SurveyHelper.cs" />
+    <Compile Include="Utility\SurveyResponseXML.cs" />
+    <Compile Include="Utility\ValidateResponse.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="App_Data\XMLDocument.xml" />
+    <Content Include="Content\CheckCode\IFElse.txt" />
+    <Content Include="Content\css\awesomplete.css" />
+    <Content Include="Content\css\bootstrap.min.css" />
+    <Content Include="Content\css\bootstrap-LICENSE.txt" />
+    <Content Include="Content\css\c3.min.css" />
+    <Content Include="Content\css\c3-LICENSE.txt" />
+    <Content Include="Content\css\d3-LICENSE.txt" />
+    <Content Include="Content\css\jquery-report-LICENSE.txt" />
+    <Content Include="Content\css\jquery-migrate-LICENSE.txt" />
+    <Content Include="Content\css\jquery-ui-report-LICENSE.txt" />
+    <Content Include="Content\css\jquery-ui-manager\jquery-ui.min.css" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_444444_256x240.png" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_555555_256x240.png" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_777620_256x240.png" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_777777_256x240.png" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_cc0000_256x240.png" />
+    <Content Include="Content\css\jquery-ui-manager\images\ui-icons_ffffff_256x240.png" />
+    <Content Include="Content\css\wordcloud-LICENSE.txt" />
+    <Content Include="Content\css\xlsx-LICENSE.txt" />
+    <Content Include="Content\css\demos.css" />
+    <Content Include="Content\css\epistyle-blue.css" />
+    <Content Include="Content\css\epistyle-blue_controls.css" />
+    <Content Include="Content\css\epistyle.css" />
+    <Content Include="Content\css\epistyle_controls.css" />
+    <Content Include="Content\css\epiwebsurvey_admin.css" />
+    <Content Include="Content\css\images\check.gif" />
+    <Content Include="Content\css\images\exclamationcircle.png" />
+    <Content Include="Content\css\images\next.png" />
+    <Content Include="Content\css\images\next_classic.png" />
+    <Content Include="Content\css\images\prev.png" />
+    <Content Include="Content\css\images\prev_classic.png" />
+    <Content Include="Content\css\images\ui-bg_flat_0_aaaaaa_40x100.png" />
+    <Content Include="Content\css\images\ui-bg_flat_75_ffffff_40x100.png" />
+    <Content Include="Content\css\images\ui-bg_glass_55_fbf9ee_1x400.png" />
+    <Content Include="Content\css\images\ui-bg_glass_65_ffffff_1x400.png" />
+    <Content Include="Content\css\images\ui-bg_glass_75_dadada_1x400.png" />
+    <Content Include="Content\css\images\ui-bg_glass_75_e6e6e6_1x400.png" />
+    <Content Include="Content\css\images\ui-bg_glass_95_fef1ec_1x400.png" />
+    <Content Include="Content\css\images\ui-bg_highlight-soft_75_cccccc_1x100.png" />
+    <Content Include="Content\css\images\ui-icons_222222_256x240.png" />
+    <Content Include="Content\css\images\ui-icons_2e83ff_256x240.png" />
+    <Content Include="Content\css\images\ui-icons_454545_256x240.png" />
+    <Content Include="Content\css\images\ui-icons_888888_256x240.png" />
+    <Content Include="Content\css\images\ui-icons_cd0a0a_256x240.png" />
+    <Content Include="Content\css\jloading-overlay.css" />
+    <Content Include="Content\css\mobile-native.css" />
+    <Content Include="Content\css\mobile-epistyle-blue.css" />
+    <Content Include="Content\css\MobileEpiStyle.css" />
+    <Content Include="Content\css\MobilePage.css" />
+    <Content Include="Content\css\overlay.png" />
+    <Content Include="Content\css\page.css" />
+    <Content Include="Content\css\TabletEpiStyle.css" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_diagonals-thick_18_b81900_40x40.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_diagonals-thick_20_666666_40x40.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_flat_10_000000_40x100.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_glass_100_f6f6f6_1x400.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_glass_100_fdf5ce_1x400.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_glass_65_ffffff_1x400.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_gloss-wave_35_f6a828_500x100.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_highlight-soft_100_eeeeee_1x100.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-bg_highlight-soft_75_ffe45c_1x100.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-icons_222222_256x240.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-icons_228ef1_256x240.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-icons_ef8c08_256x240.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-icons_ffd27a_256x240.png" />
+    <Content Include="Content\css\ui-lightness\images\ui-icons_ffffff_256x240.png" />
+    <Content Include="Content\css\validationEngine.jquery.css" />
+    <Content Include="Content\css\validationEngine.jquery.Mobile.css" />
+    <Content Include="Content\images\addnew.png" />
+    <Content Include="Content\images\ajax-loader.gif" />
+    <Content Include="Content\images\arrow_left.png" />
+    <Content Include="Content\images\arrow_right.png" />
+    <Content Include="Content\images\backform.png" />
+    <Content Include="Content\images\bgMainDropShadowGradient.png" />
+    <Content Include="Content\images\black_arrow2.png" />
+    <Content Include="Content\images\button_check.png" />
+    <Content Include="Content\images\cdclogo.png" />
+    <Content Include="Content\images\cdc_logo_footer.png" />
+    <Content Include="Content\images\checkmark.png" />
+    <Content Include="Content\images\checkmark1.png" />
+    <Content Include="Content\images\checkmark_icon.png" />
+    <Content Include="Content\images\Close.png" />
+    <Content Include="Content\images\codebk.png" />
+    <Content Include="Content\images\CSV_Icon.png" />
+    <Content Include="Content\images\DataViewer.png" />
+    <Content Include="Content\images\delset.png" />
+    <Content Include="Content\images\Demo.png" />
+    <Content Include="Content\images\designlegend.png" />
+    <Content Include="Content\images\designlegend1.png" />
+    <Content Include="Content\images\DRAFT.png" />
+    <Content Include="Content\images\edit.png" />
+    <Content Include="Content\images\ei_logomark_wht_outln_350px.png" />
+    <Content Include="Content\images\ei_logomark_wht_outln_50px.png" />
+    <Content Include="Content\images\epi.png" />
+    <Content Include="Content\images\epiIcon.png" />
+    <Content Include="Content\images\epi_info_logo_01.png" />
+    <Content Include="Content\images\error.png" />
+    <Content Include="Content\images\error1.png" />
+    <Content Include="Content\images\error2.png" />
+    <Content Include="Content\images\footer_bar.png" />
+    <Content Include="Content\images\go.png" />
+    <Content Include="Content\images\graphs_icon.png" />
+    <Content Include="Content\images\header_bg.png" />
+    <Content Include="Content\images\header_bg2.png" />
+    <Content Include="Content\images\icn_alert_error.png" />
+    <Content Include="Content\images\icn_alert_success.png" />
+    <Content Include="Content\images\icon-search-black.png" />
+    <Content Include="Content\images\icons-18-black.png" />
+    <Content Include="Content\images\icons-18-white.png" />
+    <Content Include="Content\images\icons-36-black.png" />
+    <Content Include="Content\images\icons-36-white.png" />
+    <Content Include="Content\images\info.png" />
+    <Content Include="Content\images\leftbk2.png" />
+    <Content Include="Content\images\leftbk23.png" />
+    <Content Include="Content\images\logo_dhhs.gif" />
+    <Content Include="Content\images\next.png" />
+    <Content Include="Content\images\next_classic.png" />
+    <Content Include="Content\images\next_d.png" />
+    <Content Include="Content\images\overlay.png" />
+    <Content Include="Content\images\pagination_bg.png" />
+    <Content Include="Content\images\pagination_bg_1.png" />
+    <Content Include="Content\images\pagination_bg_2.png" />
+    <Content Include="Content\images\prev.png" />
+    <Content Include="Content\images\prev_classic.png" />
+    <Content Include="Content\images\prev_d.png" />
+    <Content Include="Content\images\root.png" />
+    <Content Include="Content\images\save.png" />
+    <Content Include="Content\images\save_white.png" />
+    <Content Include="Content\images\sign_warning.png" />
+    <Content Include="Content\images\submit.png" />
+    <Content Include="Content\images\Toggle-collapse-alt_green.png" />
+    <Content Include="Content\images\Toggle-expand-alt_green.png" />
+    <Content Include="Content\images\uplevel.png" />
+    <Content Include="Content\images\video.png" />
+    <Content Include="Content\images\warn.png" />
+    <Content Include="Content\images\warning_icon.jpg" />
+    <Content Include="Content\images\warning_icon_32.jpg" />
+    <Content Include="Content\Site.Mobile.css" />
+    <Content Include="Content\Text\EpiInfo.Config.xml" />
+    <Content Include="Content\Text\TermOfUse.txt" />
+    <Content Include="Content\themes\base\images\ui-bg_flat_0_aaaaaa_40x100.png" />
+    <Content Include="Content\themes\base\images\ui-bg_flat_75_ffffff_40x100.png" />
+    <Content Include="Content\themes\base\images\ui-bg_glass_55_fbf9ee_1x400.png" />
+    <Content Include="Content\themes\base\images\ui-bg_glass_65_ffffff_1x400.png" />
+    <Content Include="Content\themes\base\images\ui-bg_glass_75_dadada_1x400.png" />
+    <Content Include="Content\themes\base\images\ui-bg_glass_75_e6e6e6_1x400.png" />
+    <Content Include="Content\themes\base\images\ui-bg_glass_95_fef1ec_1x400.png" />
+    <Content Include="Content\themes\base\images\ui-bg_highlight-soft_75_cccccc_1x100.png" />
+    <Content Include="Content\themes\base\images\ui-icons_222222_256x240.png" />
+    <Content Include="Content\themes\base\images\ui-icons_2e83ff_256x240.png" />
+    <Content Include="Content\themes\base\images\ui-icons_454545_256x240.png" />
+    <Content Include="Content\themes\base\images\ui-icons_888888_256x240.png" />
+    <Content Include="Content\themes\base\images\ui-icons_cd0a0a_256x240.png" />
+    <Content Include="Content\themes\D.css" />
+    <Content Include="Content\themes\D.min.css" />
+    <Content Include="Content\themes\EpiTheme.css" />
+    <Content Include="Content\themes\EpiTheme.min.css" />
+    <Content Include="Content\Xml\Control.xml" />
+    <Content Include="Content\Xml\PageTemplate.xml">
+      <SubType>Designer</SubType>
+    </Content>
+    <Content Include="Content\Xml\Response.xml" />
+    <Content Include="Content\Xml\RootTemplate.xml" />
+    <Content Include="Content\Xml\SourceTable.xml" />
+    <Content Include="Content\Xml\SurveyXml.xml" />
+    <Content Include="Global.asax" />
+    <Content Include="Content\Site.css" />
+    <Content Include="Scripts\autoNumeric-1.7.4.js" />
+    <Content Include="Scripts\awesomplete.js" />
+    <Content Include="Scripts\bootstrapV4.min.js" />
+    <Content Include="Scripts\c3.min.js" />
+    <Content Include="Scripts\CheckCodeEngine.js" />
+    <Content Include="Scripts\CheckCodeEngineV1.js" />
+    <Content Include="Scripts\d3-5.8.2.min.js" />
+    <Content Include="Scripts\idle-timer.js" />
+    <Content Include="Scripts\jloading-overlay.js" />
+    <Content Include="Scripts\jquery-report-3.8.0.js" />
+    <Content Include="Scripts\jquery-migrate-3.6.0.js" />
+    <Content Include="Scripts\jquery-ui-report-1.13.3.js" />
+    <Content Include="Scripts\jquery.validationEngine-manager-3.0.0.js" />
+    <Content Include="Scripts\jquery.validationEngine-manager-compat.js" />
+    <Content Include="Scripts\jquery.maskedinput-manager-1.3.js" />
+    <Content Include="Scripts\jquery-ui-timepicker-addon-manager.js" />
+    <Content Include="Content\Text\EmailList.xlsx" />
+    <Content Include="Properties\DataSources\Epi.Web.Common.Message.DashboardResponse.datasource" />
+    <Content Include="Properties\DataSources\Epi.Web.Common.Message.FormsHierarchyResponse.datasource" />
+    <Content Include="Properties\DataSources\Epi.Web.Common.Message.SourceTablesResponse.datasource" />
+    <Content Include="Properties\DataSources\Epi.Web.Common.Message.PublishReportResponse.datasource" />
+    <None Include="Properties\Settings.settings">
+      <Generator>SettingsSingleFileGenerator</Generator>
+      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
+    </None>
+    <None Include="Properties\PublishProfiles\dev-server-standard.pubxml" />
+    <Content Include="Scripts\jquery-ui-sliderAccess.js" />
+    <Content Include="Scripts\jquery.Epi.Survey.Components.js" />
+    <Content Include="Scripts\jquery.idletimeout.js" />
+    <Content Include="Scripts\jquery.idletimer.js" />
+    <Content Include="Scripts\jquery.maskedinput-1.3.js" />
+    <Content Include="Scripts\jquery.number_format.js" />
+    <Content Include="Scripts\jquery.numeric.js" />
+    <Content Include="Scripts\jquery.PreventEnter.js" />
+    <Content Include="Scripts\mobile-dialogs.js" />
+    <Content Include="Scripts\jquery.tools.min.js" />
+    <Content Include="Scripts\jquery.validationEngine-en.js" />
+    <Content Include="Scripts\jquery.validationEngine.js" />
+    <Content Include="Scripts\knockout-2.0.0.debug.js" />
+    <Content Include="Scripts\knockout-2.0.0.js" />
+    <Content Include="Scripts\mobileautocomplete.js" />
+    <Content Include="Scripts\MobileCheckCodeEngine.js" />
+    <Content Include="Scripts\modernizr-2.0.6-development-only.js" />
+    <Content Include="Scripts\PIE.htc" />
+    <Content Include="Scripts\Print.js" />
+    <Content Include="Scripts\wordcloud2.js" />
+    <Content Include="Scripts\xlsx-0.20.3.full.min.js" />
+    <Content Include="Scripts\_references.js" />
+    <Content Include="Content\Text\Survey.xlsx" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.CacheDependencyResponse.datasource" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.OrganizationAccountResponse.datasource" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.SurveyAnswerResponse.datasource" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.SurveyControlsResponse.datasource" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.SurveyInfoResponse.datasource" />
+    <None Include="Properties\DataSources\Epi.Web.Common.Message.UserAuthenticationResponse.datasource" />
+    <None Include="Properties\PublishProfiles\EIWS %282%29.pubxml" />
+    <None Include="Properties\PublishProfiles\EIWS.pubxml" />
+    <None Include="Properties\PublishProfiles\EIWSSandbox.pubxml" />
+    <None Include="Properties\PublishProfiles\Profile1.pubxml" />
+    <None Include="Service References\DataServiceClient\SurveyDataService.disco" />
+    <None Include="Service References\DataServiceClient\configuration91.svcinfo" />
+    <None Include="Service References\DataServiceClient\configuration.svcinfo" />
+    <None Include="Service References\DataServiceClient\Reference.svcmap">
+      <Generator>WCF Proxy Generator</Generator>
+      <LastGenOutput>Reference.cs</LastGenOutput>
+    </None>
+    <Content Include="SurveyDataService.svc" />
+    <Content Include="SurveyManagerService.svc" />
+    <Content Include="SurveyManagerServiceV2.svc" />
+    <Content Include="SurveyManagerServiceV3.svc" />
+    <Content Include="SurveyManagerServiceV4.svc" />
+    <Content Include="Unity.Mvc3.README.txt" />
+    <Content Include="Views\Shared\footer.htm" />
+    <Content Include="Views\Shared\header.htm" />
+    <Content Include="Views\Survey\ListResponsesOld.cshtml" />
+    <Content Include="Web.config">
+      <SubType>Designer</SubType>
+    </Content>
+    <Content Include="Views\Web.config">
+      <SubType>Designer</SubType>
+    </Content>
+    <Content Include="Views\_ViewStart.cshtml" />
+    <Content Include="Views\Home\Default.cshtml" />
+    <Content Include="Views\Home\Index.cshtml" />
+    <Content Include="Views\Shared\Error.cshtml" />
+    <Content Include="Views\Shared\Exception.cshtml" />
+    <Content Include="Views\Shared\IsSubmitedError.cshtml" />
+    <Content Include="Views\Shared\SurveyClosedError.cshtml" />
+    <Content Include="Views\Shared\_Layout.cshtml" />
+    <Content Include="Views\Final\Index.cshtml" />
+    <Content Include="Views\Login\Index.cshtml" />
+    <Content Include="Views\Response\Index.cshtml" />
+    <Content Include="Views\Survey\Index.cshtml" />
+    <Content Include="Views\Home\Index.Mobile.cshtml" />
+    <Content Include="Views\Shared\_ViewSwitcher.cshtml" />
+    <Content Include="Views\Shared\_Layout.Mobile.cshtml" />
+    <Content Include="Views\Survey\Index.Mobile.cshtml" />
+    <Content Include="Views\Final\Index.Mobile.cshtml" />
+    <Content Include="Views\Shared\Exception.Mobile.cshtml" />
+    <Content Include="Views\Login\Index.Mobile.cshtml" />
+    <Content Include="Views\EIWST\Index.cshtml" />
+    <Content Include="Views\Shared\OmniturePartial.cshtml" />
+    <Content Include="Views\EIWST\View.Mobile.cshtml" />
+    <Content Include="Views\Shared\FooterPartial.cshtml" />
+    <Content Include="Views\Account\Index.cshtml" />
+    <Content Include="Views\Survey\Print.cshtml" />
+    <Content Include="Views\Print\Index.cshtml" />
+    <Content Include="Views\Account\AccessDenied.cshtml" />
+    <Content Include="Views\SurveyManager\Index.cshtml" />
+    <Content Include="Views\FormResponse\Index.Mobile.cshtml" />
+    <Content Include="Views\Survey\ListResponses.cshtml" />
+    <Content Include="Views\Shared\_LayoutPage2.cshtml" />
+    <None Include="Service References\DataServiceClient\DataService.wsdl" />
+    <None Include="Service References\DataServiceClient\SurveyDataService.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\DataServiceClient\SurveyDataService1.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\DataServiceClient\SurveyDataService2.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\DataServiceClient\SurveyDataService3.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\DataServiceClient\SurveyDataService4.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <None Include="Service References\DataServiceClient\SurveyDataService5.xsd">
+      <SubType>Designer</SubType>
+    </None>
+    <Content Include="Views\Report\Index.cshtml" />
+    <Content Include="Views\Shared\_LayoutPage3.cshtml" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="obj\" />
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadata Include="Service References\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\EIWS_BLL_Core\Epi.Web.BLL.csproj">
+      <Project>{d49b7a21-644b-49d7-9a5d-387bf31eafe5}</Project>
+      <Name>Epi.Web.BLL</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Epi.DynamicForms.Core\Epi.Web.DynamicForms.Core.csproj">
+      <Project>{9624e64a-013f-41e8-84ba-c34ee744685e}</Project>
+      <Name>Epi.Web.DynamicForms.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Epi.Web.CheckCodeEngine\Epi.Web.CheckCodeEngine.csproj">
+      <Project>{6b084882-ef4f-4cf0-85b1-1e8c357ae822}</Project>
+      <Name>Epi.Web.CheckCodeEngine</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Epi.Web.Common\Epi.Web.Common.csproj">
+      <Project>{6e2f059b-c1cd-401f-8a63-dc2933cfb0d8}</Project>
+      <Name>Epi.Web.Common</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Epi.Web.EF\Epi.Web.EF.csproj">
+      <Project>{05a484ab-a555-4200-936b-bec573285bcc}</Project>
+      <Name>Epi.Web.EF</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Epi.Web.Interfaces\Epi.Web.Interfaces.csproj">
+      <Project>{b8af69bd-3ce1-4aa5-875d-3fb87c7fce44}</Project>
+      <Name>Epi.Web.Interfaces</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\SurveyManagerInterface\Epi.Web.WCF.SurveyService.csproj">
+      <Project>{31f91938-2997-4650-8d36-71c845f1071d}</Project>
+      <Name>Epi.Web.WCF.SurveyService</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <WCFMetadataStorage Include="Service References\DataServiceClient\" />
+  </ItemGroup>
+  <PropertyGroup>
+    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
+    <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
+  </PropertyGroup>
+  <Target Name="EnsureFrontendAssets" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('Content\css\bootstrap.min.css') Or !Exists('Scripts\bootstrapV4.min.js') Or !Exists('Content\css\bootstrap-LICENSE.txt') Or !Exists('Content\css\c3.min.css') Or !Exists('Scripts\c3.min.js') Or !Exists('Content\css\c3-LICENSE.txt') Or !Exists('Scripts\d3-5.8.2.min.js') Or !Exists('Content\css\d3-LICENSE.txt') Or !Exists('Scripts\jquery-report-3.8.0.js') Or !Exists('Scripts\jquery-migrate-3.6.0.js') Or !Exists('Scripts\jquery-ui-report-1.13.3.js') Or !Exists('Content\css\jquery-report-LICENSE.txt') Or !Exists('Content\css\jquery-migrate-LICENSE.txt') Or !Exists('Content\css\jquery-ui-report-LICENSE.txt') Or !Exists('Scripts\wordcloud2.js') Or !Exists('Content\css\wordcloud-LICENSE.txt') Or !Exists('Scripts\xlsx-0.20.3.full.min.js') Or !Exists('Content\css\xlsx-LICENSE.txt')" Text="Restore frontend assets with npm ci --ignore-scripts and npm run assets:restore from the repository root before building." />
+    <Error Condition="!Exists('Content\css\jquery-ui-manager\jquery-ui.min.css') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_444444_256x240.png') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_555555_256x240.png') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_777620_256x240.png') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_777777_256x240.png') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_cc0000_256x240.png') Or !Exists('Content\css\jquery-ui-manager\images\ui-icons_ffffff_256x240.png') Or !Exists('Scripts\jquery.validationEngine-manager-3.0.0.js') Or !Exists('Scripts\jquery.validationEngine-manager-compat.js') Or !Exists('Scripts\jquery.maskedinput-manager-1.3.js') Or !Exists('Scripts\jquery-ui-timepicker-addon-manager.js')" Text="Restore the Survey Manager frontend assets with npm run assets:restore from the repository root before building." />
+    <GetFileHash Files="Content\css\bootstrap.min.css" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_BootstrapCssHash" />
+    </GetFileHash>
+    <GetFileHash Files="Scripts\bootstrapV4.min.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_BootstrapScriptHash" />
+    </GetFileHash>
+    <Error Condition="'%(_BootstrapCssHash.FileHash)' != 'F886516F3D41E9E7BD994C7F7A39A89CAFAE9483F90396CB0DDEAFE8D1EA5E72'" Text="The generated Bootstrap assets are stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <Error Condition="'%(_BootstrapScriptHash.FileHash)' != '423217ABF8775CEA2DC30FA1FE3E1C5E24DC359A80F1C37AD29A86094BFE81D1'" Text="The generated Bootstrap assets are stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\d3-5.8.2.min.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_D3AssetHash" />
+    </GetFileHash>
+    <Error Condition="'%(_D3AssetHash.FileHash)' != 'CA9765A09E7364DDE0D7671A4B06BB059AFD8364DC8C3BEEA08B394CD7DD2DB6'" Text="The generated D3 asset is missing its expected security patch. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\wordcloud2.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_WordCloudAssetHash" />
+    </GetFileHash>
+    <Error Condition="'%(_WordCloudAssetHash.FileHash)' != 'EA6CC8FD0CEE864130DCC3844F537E61E7E17A50AFD74C4680FA5E9B593E0DC0'" Text="The generated WordCloud asset is stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\jquery-report-3.8.0.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_JQueryAssetHash" />
+    </GetFileHash>
+    <Error Condition="'%(_JQueryAssetHash.FileHash)' != 'FE404912036F5C5B82D2F7C54447737EFEEFC8F4F57ACDD7F98B875F3C0E9AD0'" Text="The generated report jQuery asset is stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\jquery-migrate-3.6.0.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_JQueryMigrateAssetHash" />
+    </GetFileHash>
+    <Error Condition="'%(_JQueryMigrateAssetHash.FileHash)' != '2BEF53C90E7BE4DA59F7DF62355BCEF435CADA606A2FB8CEAF2033D85B90A5CB'" Text="The generated report jQuery Migrate asset is stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\xlsx-0.20.3.full.min.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_SheetJsAssetHash" />
+    </GetFileHash>
+    <Error Condition="'%(_SheetJsAssetHash.FileHash)' != 'CC015130AA8521E7F088F88898EBA949CCDCBFB38DF0BD129B44B7273C3A6F41'" Text="The generated SheetJS asset is stale or modified. Run npm ci --ignore-scripts and npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\jquery-ui.min.css" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiCssHash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiCssHash.FileHash)' != '76AA6B04887EB0AC9045379249031770D39F3334F2C3F46B2AF1112299A46570'" Text="The generated Survey Manager jQuery UI stylesheet is stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_444444_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIcons444Hash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIcons444Hash.FileHash)' != '7D4B7E878161625BAE04A70A42900AF20B1780CB7421A2629FE5433E3E916B12'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_555555_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIcons555Hash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIcons555Hash.FileHash)' != '5F992EFFFF4100C7E775404C480BB4B7B876144F344707F8D563DB813B2B53C2'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_777620_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIcons777620Hash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIcons777620Hash.FileHash)' != '0334D95F192293133BFFF729D7D7493FA64D2C0FFE24B455A0000090D40E27F1'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_777777_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIcons777777Hash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIcons777777Hash.FileHash)' != 'C02C3896F621FF5EB3B211D29E9BBC30AD6148544AB7EB1E5B433B7C6DAA1BAF'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_cc0000_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIconsCc0000Hash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIconsCc0000Hash.FileHash)' != '78555FCB75EA44DEBB5EFE96DE20FC28CE290AD2B94CA26215E1C0434C54814E'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Content\css\jquery-ui-manager\images\ui-icons_ffffff_256x240.png" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerUiIconsWhiteHash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerUiIconsWhiteHash.FileHash)' != '8E0F2944C6B9F7C98884948F3C626D700F1BD6557B4B0922591F46A15DC688FE'" Text="The generated Survey Manager jQuery UI icons are stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\jquery.validationEngine-manager-3.0.0.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerValidationEngineHash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerValidationEngineHash.FileHash)' != 'D801606309A176CF4818DE26BB91607D3DAF0BC3655FDAA6BD99663FB8E10402'" Text="The generated Survey Manager ValidationEngine asset is stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\jquery.maskedinput-manager-1.3.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerMaskedInputHash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerMaskedInputHash.FileHash)' != '23CF0C156AFCBA18B0B0D1F2151063EA85A50A6C83153FF241A4425A83A0F229'" Text="The generated Survey Manager masked-input asset is stale or modified. Run npm run assets:restore from the repository root." />
+    <GetFileHash Files="Scripts\jquery-ui-timepicker-addon-manager.js" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ManagerTimepickerHash" />
+    </GetFileHash>
+    <Error Condition="'%(_ManagerTimepickerHash.FileHash)' != 'AEEDE9E1ABBCDDC6F7621E307E3D7EE04FA8E79683FAE221671248D79A1A0323'" Text="The generated timepicker asset is stale or modified. Run npm run assets:restore from the repository root." />
+  </Target>
+  <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
+  <Import Project="$(VSToolsPath)\WebApplications\Microsoft.WebApplication.targets" Condition="'$(VSToolsPath)' != ''" />
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v10.0\WebApplications\Microsoft.WebApplication.targets" Condition="false" />
+  <Target Name="MvcBuildViews" AfterTargets="AfterBuild" Condition="'$(MvcBuildViews)'=='true'">
+    <AspNetCompiler VirtualPath="temp" PhysicalPath="$(WebProjectOutputDir)" />
+  </Target>
+  <ProjectExtensions>
+    <VisualStudio>
+      <FlavorProperties GUID="{349c5851-65df-11da-9384-00065b846f21}">
+        <WebProjectProperties>
+          <UseIIS>True</UseIIS>
+          <AutoAssignPort>True</AutoAssignPort>
+          <DevelopmentServerPort>0</DevelopmentServerPort>
+          <DevelopmentServerVPath>/</DevelopmentServerVPath>
+          <IISUrl>http://localhost:8080/</IISUrl>
+          <NTLMAuthentication>False</NTLMAuthentication>
+          <UseCustomServer>False</UseCustomServer>
+          <CustomServerUrl>http://tephinetepiinfo.cloudapp.net/EIWS_RelatedForms/</CustomServerUrl>
+          <SaveServerSettingsInUserFile>False</SaveServerSettingsInUserFile>
+        </WebProjectProperties>
+      </FlavorProperties>
+    </VisualStudio>
+  </ProjectExtensions>
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target> -->
+</Project>

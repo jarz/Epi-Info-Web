@@ -1,0 +1,63 @@
+name: Synthetic web validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out the Web Survey revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Epi-Info-Web-Survey
+          persist-credentials: false
+          clean: false
+      - name: Reject committed package and build caches
+        shell: powershell
+        working-directory: Epi-Info-Web-Survey
+        run: |
+          $files = @(git ls-files)
+          if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
+          $payloads = @($files | Where-Object { $_ -match '(^|/)(packages|node_modules|bin|obj)/|(^|/)\.nuget/NuGet\.(exe|targets)$' })
+          if ($payloads.Count) { throw "Restore and generated build payloads must not be committed: $($payloads -join ', ')" }
+      - name: Check out the database schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarz/Epi-Info-Database-Web
+          ref: 4426e53db35961ac79fdae23b7c94a44ea043951
+          path: Epi-Info-Database-Web
+          persist-credentials: false
+          clean: false
+      - name: Check out the Survey API fixture dependency
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jarz/Epi-Info-Survey-API
+          ref: b1466aa4d4c4c4cb0b8316860091e80ddbc86073
+          path: Epi-Info-Survey-API
+          persist-credentials: false
+          clean: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.5
+      - name: Restore frontend assets
+        shell: powershell
+        working-directory: Epi-Info-Web-Survey
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency restore failed.' }
+          npm run assets:restore
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend asset generation failed.' }
+          npm run assets:test
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend asset tests failed.' }
+      - name: Build and run synthetic validation
+        shell: powershell
+        working-directory: Epi-Info-Web-Survey
+        run: .\eng\Invoke-WebSurveyCiValidation.ps1

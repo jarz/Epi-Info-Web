@@ -1,0 +1,958 @@
+﻿@{
+    ViewBag.Title = "Index.Mobile";
+}
+
+<style>
+    .Search {
+
+        background-image: url(@Url.Content("~/Content/images/icon-search-black.png")) !important;
+        background-repeat: no-repeat;
+        background-position: 98% 50%;
+        outline: 0;
+    }
+
+    input.Search::-webkit-calendar-picker-indicator {
+  display: none;
+}
+</style>
+
+<script type="text/javascript">
+    //Check Code Logic start
+     @Html.Raw(Model.Form.FormJavaScript)
+    //Check code logic end
+</script>
+
+<script type="text/javascript">
+
+    //   $(function () {
+    //           $("#savediv button[title]").tooltip();
+    //       });
+</script>
+<script type="text/javascript">
+
+
+
+    /*Clicking the continue button*/
+
+    function Submit() {
+
+        $('#myform').trigger('submit');
+
+    }
+    function AddNewChild(ViewId) {
+
+        $("#myform")[0].Get_Child_action.value = 'true';
+
+        $("#myform")[0].action = window.location.href;
+
+
+        $('#myform').trigger('submit');
+
+    }
+    function DoNotSave() {
+
+
+        $("#myform")[0].Do_Not_Save_action.value = 'true';
+
+        $("#myform")[0].action = window.location.href;
+
+
+        $('#myform').trigger('submit');
+    }
+    function Continue() {
+        //debugger;
+        var presentUrl;
+        var pageNumber;
+        var actionUrlC;
+        presentUrl = '@Url.Action("Index","Survey")';
+        pageNumber = '@Model.Form.CurrentPage';
+        actionUrlC = processUrl(presentUrl, 'ContinueUrl', pageNumber);
+        $("#myform")[0].action = actionUrlC;
+        $("#myform").trigger('submit');
+
+    }
+
+    /*Clicking the previous button*/
+    function Previous() {
+        //debugger;
+        var presentUrl;
+        var pageNumber;
+        var actionUrlP;
+        presentUrl = '@Url.Action("Index","Survey")';
+        pageNumber = '@Model.Form.CurrentPage';
+        actionUrlP = processUrl(presentUrl, 'PreviousUrl', pageNumber);
+        $("#myform")[0].action = actionUrlP;
+        $("#myform").trigger('submit');
+    }
+
+    function OpenRelateNavigationDialog() {
+        //$("#RelateNavigation").dialog("open");
+    }
+    function CloseRelateNavigationDialog() {
+
+       // $("#RelateNavigation").dialog("close");
+    }
+    function NavigateToChild(ViewId) {
+
+        $('#RelateButtonWasClicked_Temp').val(ViewId)
+        $('#RelateButtonWasClicked').val(ViewId);
+        var temp = HasResponse(ViewId);
+
+        if (temp) {
+
+            ReadResponse(ViewId);
+
+        }
+        else {
+            // Save();//Save Current page.
+            AddNewChild(ViewId);
+            // AddChild(ViewId);
+        }
+
+    }
+
+    function HasResponse(ViewId) {
+        var signoutUrl = '@Url.Action("HasResponse", "Survey")' + '?SurveyId=' + '@Model.Form.SurveyInfo.SurveyId' + '&ViewId=' + ViewId + '&ResponseId=' + '@Model.Form.ResponseId';
+        var HasResponse;
+        $.ajax({
+            url: signoutUrl,
+            type: 'POST',
+            contentType: 'application/json; charset=utf-8',
+            //data: "{}",
+            dataType: "json",
+            //cache: false,
+            async: false,
+            success: successFunc,
+            error: errorFunc
+        });
+        function successFunc(data) {
+            HasResponse = data
+        }
+        function errorFunc(data) {
+            alert('failed');
+        }
+        return HasResponse;
+
+    }
+
+    function ReadResponse(ViewId) {
+
+
+//        var signoutUrl = '@Url.Action("ReadResponseInfo", "Survey")' + '?SurveyId=' + '@Model.Form.SurveyInfo.SurveyId' + '&ViewId=' + ViewId + '&ResponseId=' + '@Model.Form.ResponseId' + '&FormValuesHasChanged=' + $('#FormHasChanged').val() + '&CurrentPage=' + '@Model.Form.CurrentPage';
+
+//
+
+//        $.ajax({
+//            url: signoutUrl,
+//            type: 'GET',
+//            contentType: 'application/json; charset=utf-8',
+//            //data: JSON.stringify(model),
+//            async: false,
+//            success: successFunc,
+//            Error: errorFunc
+//        });
+
+
+//        function successFunc(data) {
+
+//           // $('#RelateNavigation').html(data);
+//            //OpenRelateNavigationDialog();
+
+//        }
+
+//        function errorFunc() {
+//            alert('error');
+//                }
+
+
+        $("#myform")[0].Read_Response_action.value = 'true';
+
+        $("#myform")[0].action = window.location.href;
+
+
+        $('#myform').trigger('submit');
+
+
+
+
+    }
+
+    function AddChild(ViewId) {
+
+        $('#FormHasChanged').val('True');
+        var signoutUrl = '@Url.Action("AddChild", "Survey")' + '?SurveyId=' + '@Model.Form.SurveyInfo.SurveyId' + '&ViewId=' + ViewId + '&ResponseId=' + '@Model.Form.ResponseId' + '&FormValuesHasChanged=' + $('#FormHasChanged').val() + '&CurrentPage=' + '@Model.Form.CurrentPage';
+
+        $.ajax({
+            url: signoutUrl,
+            type: 'POST',
+            contentType: 'application/json; charset=utf-8',
+            //  data: $('#myform').serialize(),
+            //data:JSON.stringify(model),
+            dataType: "json",
+            //cache: false,
+            async: false,
+            success: successFunc,
+            error: errorFunc
+        });
+        function successFunc(data) {
+            //$(this).dialog("close");
+
+            var tem = 'responseId =' + data;
+            var homePageUrl = '@Url.Action("Index", "Survey",new { responseId= "RId", PageNumber = "1" })';
+            homePageUrl = homePageUrl.replace("RId", data.toString());
+
+            window.location.href = homePageUrl;
+        }
+        function errorFunc(data) {
+            alert('failed');
+        }
+
+
+    }
+    function GoHome() {
+
+        $('#myform').validationEngine('detach');
+        $("#myform")[0].Go_Home_action.value = 'true';
+
+        $("#myform")[0].action = window.location.href;
+
+
+        $('#myform').trigger('submit');
+
+    }
+
+    function GoOneLevelUp() {
+        $('#myform').validationEngine('detach');
+        $("#myform")[0].Go_One_Level_Up_action.value = 'true';
+
+        $("#myform")[0].action = window.location.href;
+
+
+        $('#myform').trigger('submit');
+
+    }
+    $(document).ready(function () {
+        // a workaround for a flaw in the demo system (http://dev.jqueryui.com/ticket/4375), ignore!
+
+        //$("#Savebutton").tooltip();
+
+
+
+        //  $( "#myform" ).validate();
+
+        ////
+        //alert('');
+        //$("select").attr('data-role', 'main');
+        //$("select").attr('data-native-menu', 'false');
+        //$("select").selectmenu('refresh');
+        // $.mobile.selectmenu.prototype.options.nativeMenu = false;
+
+        ////
+
+        $("#dialog").uiDialog({
+            autoOpen: false,
+            show: "blind",
+            hide: "blind",
+            resizable: false,
+            height: 370,
+            modal: true
+        });
+
+        $("#VideoDialog").uiDialog({
+            autoOpen: false,
+            show: "blind",
+            hide: "blind",
+            resizable: false,
+            height: 410,
+            width: 500,
+            modal: true
+        });
+        $("#RelateNavigation").uiDialog({
+            autoOpen: false,
+            show: "blind",
+            hide: "blind",
+            resizable: false,
+            height: 410,
+            width: 'auto',
+            modal: true
+        });
+        $("#DialogBox").uiDialog({
+            autoOpen: false,
+            show: "blind",
+            hide: "blind",
+            resizable: false,
+            height: 135,
+            width: 300,
+            modal: true
+        });
+        var responseUrl = GetRedirectionUrl();
+        // $('#url').val(responseUrl);
+        $('#url').val('@Model.Form.RedirectURL');
+
+        var passcode = '@Model.Form.PassCode';
+        $('#spPassCode').text(passcode);
+
+        //        if ('@Model.Form.IsSaved' == 'True') {
+
+        //            if ('@Model.Form.StatusId' == '1') { //if clicking the save button for the first time
+        //                $('#successContent').show();
+        //                $('#successContent').append('<div class="success"><div class="image"><img src="@Url.Content("~/Content/images/button_check.png")" style="vertical-align:middle; padding-right: 5px;  width:24px;" alt=""/></div><div class="message">Your survey has been saved.<p style="text-align:left;  margin-top:4px; margin-bottom:2px;"><button id="copy" type="button" name="copy" class="copylink">Get Survey Link & Pass Code</button></p></div><div style="clear:both;"></div></div>')
+
+        //
+
+        //                //call your jquery modal popup method
+        //                $("#dialog").dialog("open");
+        //
+        //            }
+        //            else {
+
+        //
+
+        //                $('#successContent').show(); //in subsequest click we just show that the survey has been saved not the modal popup
+        //                $('#successContent').append('<div class="success"><div class="image"><img src="@Url.Content("~/Content/images/button_check.png")" style="vertical-align:middle; padding-right: 5px;  width:24px;" alt=""/></div><div class="message">Your survey has been saved.<p style="text-align:left; margin-top:4px; margin-bottom:2px;"><button id="copy" type="button" name="copy" class="copylink">Get Survey Link & Pass Code</button></p></div><div style="clear:both;"></div></div>')
+        //            }
+        //            return true;
+        //        }
+
+    });
+
+    $(document).ready(function () {
+
+        $(document).on("click", "#formdisplay", function () {
+            CCE_HasFormValuesChanged();
+
+        })
+        jQuery('a').on('click', function (event) {
+            CCE_HasFormValuesChanged();
+        });
+
+        $('input').on('change', function () {
+
+            CCE_HasFormValuesChanged();
+        });
+        $('textarea').on('change', function () {
+
+            CCE_HasFormValuesChanged();
+        });
+
+      //  $('.ui-btn-hidden').removeClass("ui-btn-hidden");
+
+        $("#send").on('click', function () {
+
+            var emailAddress = $("#email").val();
+            var confirmemail = $("#confirmemail").val();
+            var redirectUrl = GetRedirectionUrl();
+            //var surveyName = $("#_surveyName").val();
+            var surveyName = '@Model.Form.SurveyInfo.SurveyName';
+            surveyName = "H";//ReplaceString(surveyName);
+            var passCode = $('#spPassCode').text();
+            //url to post for email to be sent
+            var postUrl = '@Url.Action("Notify","Post")';
+            var EmailSubject = $('#Subject').val();
+            EmailSubject = "H";//ReplaceString(EmailSubject);
+            if (ValidateEmail(emailAddress) && ValidateEmail(confirmemail)) {
+               // alert();
+                if (emailAddress.toLowerCase().trim() == confirmemail.toLowerCase().trim()) {
+                    //Call notify function to send notification
+                    NotifyByEmail(emailAddress, redirectUrl, surveyName, postUrl, passCode, EmailSubject);
+                    //close the modal popup after processing
+                    $("#dialog").uiDialog("close");
+                }
+                else {
+                    alert("The email address did not match.");
+                }
+
+            }
+            else {
+                // $('#email').after('<span class="error">Enter a valid email address.</span>');
+                alert('Enter a valid email address!');
+            }
+        });
+
+
+
+
+        /*Open the modal popup on link click*/
+        $('#copy').on('click', function () {
+            $("#dialog").uiDialog("open");
+            // $('#url').val(GetRedirectionUrl());
+            $('#url').val('@Model.Form.RedirectURL');
+
+            return false;
+        });
+
+        ///////Update Controls State Start///////
+        //     CCE_Set_Update_HighlightedControls_State(document.getElementById("HighlightedFieldsList").value );
+        //         CCE_Set_Update_DisabledControls_State(document.getElementById("DisabledFieldsList").value);
+        ///////Update Controls State end///////
+
+
+
+        ///////////Adding Red Border for none valid controls start ///////////////////
+
+        $('.SelectNotValid').find('select').css("border-color", "red");
+        $('.TimePickerNotValid').find('input[type="time"]').css("border-color", "red");
+        $('.DatePickerNotValid').find('input[type="date"]').css("border-color", "red");
+
+        ///////////Adding Red Border for none valid controls end ///////////////////
+
+        /////////////////////Save Start///////////////////////
+
+        var IsSaved = document.getElementById("HiddenIsSaved").value;
+        var StatusId = document.getElementById("HiddenStatusId").value;
+
+        var Subject = "Link for Survey: " + '@Model.Form.SurveyInfo.SurveyName';
+        var passcode1 = '@Model.Form.PassCode';
+        //if (StatusId == 'false' && '////Model.StatusId' != '2' ) { //if clicking the save button for the first time
+
+        if ('@Model.Form.IsSaved' == 'True') {
+
+
+            if ('@Model.Form.StatusId' == '1') { //if clicking the save button for the first time
+
+                ShowMobileDialog(
+                    'Your survey has been saved.',
+                    "<div class='success'><div class='image'><img src='@Url.Content("~/Content/images/button_check.png")' style='vertical-align: middle; padding-right:5px; width:24px;' alt=''/></div><div class='message' style='width:85% !important;'>Your Survey has been saved.</div><div style='clear:both;'></div></div><p><span style='font-weight:bold;'>Survey Link:</span><br /><textarea id='url' cols='65' class='surveryLinkTxtArea' readonly='readonly'>" + GetRedirectionUrl().toString() + "</textarea></p><p style='font-weight:bold;'>Pass Code: <span id='spPassCode' class='passcodeBox1'>" + passcode1 + "</span></p><hr/><p>Enter your email address to have the Survey Link and Pass Code emailed to you.</p><p><span style='font-weight:bold;'>Email Subject:</span><br /><textarea id='Subject' cols='65' style='height:30px; white-space:pre; border:1px solid #aecfea; padding:4px; margin-top:4px;'>" + Subject + "</textarea></p><p><label for='email' style='font-weight:bold;'>Email:</label> <input id='email' type='email' /></p><p><label for='confirmemail' style='font-weight:bold;'>Confirm Email:</label> <input id='confirmemail' type='email' /><div align='center'><button type='button' class='login' onclick='SendEmail();'>Send Email</button></div></p><br/><p style='font-size:8pt; padding:5px; background:#ffffa8; margin-top:-5px;'><strong>Note:</strong> Your email address will not be saved and will only be used to send you the survey link.</p>");
+
+            }
+
+        }
+        if ('@Model.Form.StatusId' == '2' && document.getElementById("HiddensuccessContent").value == "false") {
+            document.getElementById("HiddensuccessContent").value = "true";
+            $('#successContent').show();
+            $('#successContent').append('<div class="success"><div class="image"><img src="@Url.Content("~/Content/images/button_check.png")" style="vertical-align:middle; padding-right: 5px; width:24px" alt=""/></div><div class="message"> Your survey has been saved.<p style="text-align:left; margin-top:4px; margin-bottom:2px;"><button id="Savebutton2" type="button"  class="copylink">Get Survey Link & Pass Code</button></p></div><div style="clear:both;"></div></div>')
+
+        }
+
+
+        ////////////////////Save End/////////////////////////
+
+
+    });
+    function SendEmail() {
+
+        var emailAddress = $("#email").val();
+        var confirmemail = $("#confirmemail").val();
+        var redirectUrl = GetRedirectionUrl();
+        //var surveyName = $("#_surveyName").val();
+        var surveyName = '@Model.Form.SurveyInfo.SurveyName';
+        surveyName = ReplaceString(surveyName).toString();
+        var passCode = $('#spPassCode').text();
+        var EmailSubject = $('#Subject').val();
+        EmailSubject = ReplaceString(EmailSubject).toString();
+        //url to post for email to be sent
+        var postUrl = '@Url.Action("Notify","Post")';
+        if (ValidateEmail(emailAddress) && ValidateEmail(confirmemail)) {
+            if (emailAddress.toLowerCase().trim() == confirmemail.toLowerCase().trim()) {
+                //Call notify function to send notification
+                NotifyByEmail(emailAddress, redirectUrl, surveyName, postUrl, passCode, EmailSubject);
+                //close the modal popup after processing
+                $("#dialog").uiDialog("close");
+            }
+            else {
+                alert("The email address did not match.");
+            }
+
+        }
+        else {
+            // $('#email').after('<span class="error">Enter a valid email address.</span>');
+            alert('Enter a valid email address!');
+        }
+
+    }
+
+    function updateXml(pName, pValue) {
+
+
+
+        var UpdateUrl = '@Url.Action("UpdateResponseXml","Survey")';
+        var NList = "";
+        for (var i = 0; i < NameList.length; i++) {
+            if (NList == "") {
+                NList = NameList[i]
+            } else {
+                NList = NList + "," + NameList[i];
+            }
+
+        }
+        UpdateResponse(UpdateUrl, NList, pValue, '@Model.Form.ResponseId');
+
+    }
+    /*Clicking the save button to save the survey*/
+    function Save() {
+
+        var DisabledFieldsList = $('#DisabledFieldsList').val();
+
+        if (DisabledFieldsList.length > 0) {
+            CCE_ProcessEnableAllControls(DisabledFieldsList);
+        }
+
+        //SaveSurvey();
+        //debugger;
+        //set the is_save_action hidden variable value to true to indicate that save button has been clicked
+        $("#myform")[0].is_save_action.value = 'true';
+        //set the action path of the current form so when it is submitted by clicking the save button it posts to the path
+        $("#myform")[0].action = window.location.href;
+        //detach the validation engine as we don't want to validate data on save button click
+        $('#myform').validationEngine('detach');
+        //posting the form
+        $('#myform').trigger('submit');
+        // return false;
+
+    }
+    function SaveSurvey() {
+
+        var StatusId = document.getElementById("HiddenStatusId").value;
+        if ((StatusId == 'false' || '@Model.Form.StatusId' == '1') && '@Model.Form.StatusId' != '2') {
+            var UpdateUrl = '@Url.Action("SaveSurvey", "Survey")';
+            SaveAndUpdate(UpdateUrl, "PageNumber", '@Model.Form.CurrentPage', '@Model.Form.ResponseId');
+        }
+    }
+    // save button dialog
+
+    $(document).on('click', '#Savebutton2', function () {
+
+        var passcode1 = '@Model.Form.PassCode';
+        var Subject = "Link for Survey: " + '@Model.Form.SurveyInfo.SurveyName';
+
+        ShowMobileDialog(
+            'Your survey has been saved.',
+            "<div class='success'><div class='image'><img src='@Url.Content("~/Content/images/button_check.png")' style='vertical-align: middle; padding-right:5px; width:24px;' alt=''/></div><div class='message' style='width:85% !important;'>Your Survey has been saved.</div><div style='clear:both;'></div></div><p><span style='font-weight:bold;'>Survey Link:</span><br /><textarea id='url' cols='65' class='surveryLinkTxtArea' readonly='readonly'>" + GetRedirectionUrl().toString() + "</textarea></p><p style='font-weight:bold;'>Pass Code: <span id='spPassCode' class='passcodeBox1'>" + passcode1 + "</span></p><hr/><p>Enter your email address to have the Survey Link and Pass Code emailed to you.</p><p><span style='font-weight:bold;'>Email Subject:</span><br /><textarea id='Subject' cols='65' style='height:30px; white-space:pre; border:1px solid #aecfea; padding:4px; margin-top:4px;'>" + Subject + "</textarea></p><p><label for='email' style='font-weight:bold;'>Email:</label> <input id='email' type='email' /></p><p><label for='confirmemail' style='font-weight:bold;'>Confirm Email:</label> <input id='confirmemail' type='email' /><div align='center'><button type='button' class='login' onclick='SendEmail();'>Send Email</button></div></p><br/><p style='font-size:8pt; padding:5px; background:#ffffa8; margin-top:-5px;'><strong>Note:</strong> Your email address will not be saved and will only be used to send you the survey link.</p>");
+
+
+
+
+    });
+
+
+
+    $(document).on('click', '#close', function () {
+
+        ShowMobileDialog(
+            'Exit Survey',
+            "<div id='exitdialog'><p style='font-size:1em; font-weight:600;'>Are you sure you want to exit this Survey?</p><p style='font-size:1em; font-weight:300;'>Any unsaved changes will be lost!</p><p style='text-align:right;'><button type='button' class='login' onclick='ExitSurvey();'>Exit Survey</button><button type='button' class='login' rel='close' id='simpleclose'>Cancel</button></p></div>");
+
+    });
+
+
+    function CloseDialog() {
+
+
+        $(this).uiDialog("close");
+
+    }
+    /*Exit the survey */
+    function ExitSurvey() {
+
+        var signoutUrl = '@Url.Action("SignOut","Post")';
+        //var homePageUrl = '@Url.Action("Index","Home")' + '/' + '@Model.Form.SurveyInfo.SurveyId';
+        var homePageUrl = '@System.Configuration.ConfigurationManager.AppSettings["ExitURL"]'
+        if (homePageUrl == "" || homePageUrl == " " || homePageUrl == null) {
+            homePageUrl = '@Url.Action("Index","Home")' + '/' + '@Model.Form.SurveyInfo.SurveyId';
+        }
+
+        SignOutAndRedirect(signoutUrl, homePageUrl);
+    }
+
+
+
+    //$(function () {
+    //    $('#myform').submit(function () {
+
+    //        var DisabledFieldsList = $('#DisabledFieldsList').val();
+    //        //alert(" " + DisabledFieldsList);
+    //        if (DisabledFieldsList.length > 0) {
+    //            CCE_ProcessEnableAllControls(DisabledFieldsList);
+    //        }
+    //        return true;
+    //    });
+    //});
+
+
+    function ReplaceString(string) {
+
+        return string.replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&quot;/g, "\"").replace(/&#39;/g, "'");
+    }
+     function IsSelect(key)
+    {
+        if ($("#mvcdynamicfield_" + key).is("select")) {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    function SetCodes_Val(obj, SurveyId, TableName, AutoComplete, ColumnName, FieldRelateCondition) {
+
+        var FieldRelateName = FieldRelateCondition.split(":")[0];
+
+        var _IsSelect = IsSelect(FieldRelateName);
+        //debugger;
+      //  alert(FieldRelateCondition)
+        $('#' + obj.id).val(obj.value);
+        var availableTags = [obj.value];
+        var signoutUrl = "";
+        if (AutoComplete) {
+            signoutUrl = '@Url.Action("GetCodesValue","Survey")' + '?SourceTableName=' + TableName + '&SelectedValue=' + obj + '&SurveyId=' + SurveyId + "&ColumnName=" + ColumnName + "&FieldRelateCondition=" + FieldRelateCondition + "&IsSelect=" +_IsSelect;
+        } else {
+            signoutUrl = '@Url.Action("GetCodesValue","Survey")' + '?SourceTableName=' + TableName + '&SelectedValue=' + obj.value + '&SurveyId=' + SurveyId + "&ColumnName=" + ColumnName + "&FieldRelateCondition=" + FieldRelateCondition + "&IsSelect=" +_IsSelect;
+        }
+
+        $.ajax({
+            url: signoutUrl,
+            type: 'GET',
+            contentType: 'application/json; charset=utf-8',
+            dataType: "json",
+            async: false,
+            success: successFunc,
+            error: errorFunc
+        });
+
+function successFunc(data, status) {
+
+
+
+
+
+
+                    var ListSize = Object.keys(data).length;
+
+                if ($("#mvcdynamicfield_" + FieldRelateName).hasClass("awesomplete"))
+                {
+                  // alert(1)
+                      var Query = "#mvcdynamicfield_" + FieldRelateName + "_DataList";
+
+                            $(Query).empty();
+                            $(Query).val("");
+
+                            $.each(data, function (key, value) {
+                               // alert(key)
+
+                                $(Query).append($("<option></option>")
+                                     .attr("style", "")
+                                    .attr("value", value).text(value));
+
+
+
+                           });
+                    $(Query).focus();
+
+
+
+
+                }
+             if ($("#mvcdynamicfield_" + FieldRelateName).is("select") )
+                    {
+            // alert(2)
+                            var Query = "#mvcdynamicfield_" + FieldRelateName;
+
+                            $(Query).empty();
+                            $(Query).val("");
+                            $(Query).append($("<option></option>")
+                                .attr("value", "").text("Select"));
+                            $.each(data, function (key, value) {
+
+
+                                $(Query).append($("<option></option>")
+                                    .attr("value", key).text(key));
+
+
+
+                            });
+
+                    }
+                   if (!$("#mvcdynamicfield_" + FieldRelateName).is("select") && !$("#mvcdynamicfield_" + FieldRelateName).hasClass("awesomplete") )
+                    {
+                       //   alert(3)
+                       var value = "";
+                        Object.keys(data).forEach(function (key)
+                        {
+                            value = data[key];
+                                 var Query = "#mvcdynamicfield_" + key;
+
+                                 $(Query).val(value);
+
+
+
+                             });
+                        }
+
+
+
+
+        }
+
+        function errorFunc() {
+           // alert('error');
+        }
+
+
+    }
+
+    function GetAutoComplete_Val(obj, SurveyId, TableName) {
+
+        var availableTags = new Array();
+        var autoCompleteUrl = '@Url.Action("GetAutoCompleteList", "Survey")';
+
+        $.ajax({
+            url: autoCompleteUrl,
+            data: { SourceTableName: TableName, SelectedValue: obj.value, SurveyId: SurveyId },
+            type: 'GET',
+            contentType: 'application/json; charset=utf-8',
+            dataType: "json",
+            async: false,
+            success: successFunc,
+            error: errorFunc
+        });
+
+
+        function successFunc(data, status) {
+            var Query = "#mvcdynamicfield_" + TableName;
+            $.each(data, function (key, value) {
+                //debugger;
+                availableTags.push(value);
+
+
+            });
+
+            $(Query).autocomplete({
+                source: availableTags,
+                select: function (event, ui) {
+
+                    SetCodes_Val(ui.item.label, SurveyId, TableName, true);
+                },
+            });
+        }
+
+        function errorFunc() {
+            alert('error');
+        }
+
+
+    }
+
+
+    function EnableAllControls() {
+
+        var DisabledFieldsList = $('#DisabledFieldsList').val();
+
+        if (DisabledFieldsList.length > 0) {
+            CCE_ProcessEnableAllControls(DisabledFieldsList);
+        }
+
+    }
+
+</script>
+
+<div id="header">
+    <h1>
+        @Model.Form.SurveyInfo.SurveyName
+
+    </h1>
+</div>
+
+
+<div id="infobox">
+    <div id="pages" class="pages">
+
+
+
+        @if (Model.Form.NumberOfPages > 0)
+        {
+            int num = 0;
+
+
+
+            for (int i = 1; Model.Form.NumberOfPages > i - 1; i++)
+            {
+
+                num = i;
+                if (i == 1 && Model.Form.CurrentPage > 1)
+                {
+                    <a onclick="Submit();" href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.Form.ResponseId, PageNumber = Model.Form.CurrentPage - 1 })" class="nextprev prevArrow" title="Previous Page">
+                        &nbsp;&nbsp;&nbsp;
+                    </a>
+                    @* <a href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.ResponseId, PageNumber = Model.CurrentPage - 1 })" onclick="Submit();" data-role="button" data-inline="true" data-theme="e" data-mini="true" data-icon="arrow-l"
+                        data-iconpos="notext"  >
+                        Previous</a>*@
+
+                }
+
+                if (Model.Form.CurrentPage == i)
+                {
+                    <span class="current">@num of @Model.Form.NumberOfPages</span>
+                }
+
+
+            }
+
+            if (Model.Form.CurrentPage != Model.Form.NumberOfPages)
+            {
+
+
+                <a id="anchorNext" onclick="Submit();" href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.Form.ResponseId, PageNumber = Model.Form.CurrentPage + 1 })" class="nextprev nextArrow" title="Go to Next Page">
+                    &nbsp;&nbsp;&nbsp;
+                </a>
+                @*   <a id="anchorNext" onclick="Submit();"  href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.ResponseId, PageNumber = Model.CurrentPage + 1 })" data-role="button" data-inline="true" data-theme="e" data-mini="true" data-icon="arrow-r" data-iconpos="notext">
+                    Next
+                    </a>*@
+
+
+            }
+
+        }
+
+
+
+
+    </div>
+
+    <div align="right">
+        @*<button  class="MobileExitSurvey"    type="submit" id="close">Exit Survey</button>*@
+        <button type="button" onclick="Save();" id="Savebutton1" name="Savebutton" value="save" aria-label="Save">Save</button>
+        <a id="close" class="exitsurvey">Exit</a>
+        @* <a id="close" class="exitsurvey" onclick="Submit();"  href="@Url.RouteUrl(null, new { controller = "Home", action = "Index", SurveyId = Model.SurveyInfo.SurveyId })">Exit</a>*@
+    </div>
+    <div style="clear: both;">
+    </div>
+</div>
+@*<div id="content">*@
+<div id="successContent">
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Form.GetErrorSummary()))
+{
+    <div class="errormsg">
+        <div class="image">
+            <img src="@Url.Content("~/Content/images/error.png")" style="vertical-align: middle; padding-right: 5px; width:24px;" alt="" />
+        </div>
+        <div class="message">
+            <span style="font-weight: bold; font-size: 10pt;">
+                Please correct the following errors
+                before continuing:
+            </span>
+            <br />
+            @Html.Raw(Model.Form.GetErrorSummary())
+        </div>
+        <div style="clear: both;">
+        </div>
+    </div>
+}
+
+@using (Html.BeginForm(null, null, FormMethod.Post, new { id = "myform", @class = @Model.Form.IsDraftModeStyleClass.ToString() }))
+{
+
+ if (@Model.Form.SurveyInfo.SurveyId.ToString().ToLower() != @Session["RootFormId"].ToString().ToLower())
+     {
+	<div id="relatenav" style="padding-bottom:10px;">
+            @* <button class=""   id ="Home" type="button" onclick="GoHome()" name="Home"  >  Main Record</button>
+            <button class=""   id ="LevelUp" type="button" onclick="GoOneLevelUp()" name="Home" > Back</button>*@
+            <div style="float:left;"><a class="exitsurvey" onclick="GoHome();" style="background: #00B050;"  title="Main Record"><img src="@Url.Content("~/Content/images/root.png")" style="width:16px; vertical-align: text-top;"/> Main Record</a> </div>
+            <div style="float:right;"><a  class="exitsurvey" onclick="GoOneLevelUp();" style="background: #00B050;"  title="Back"><img src="@Url.Content("~/Content/images/uplevel.png")" style="width:16px;  vertical-align: text-bottom;"/> Back</a> </div>
+            <div style="clear:both;"></div>   
+               
+        </div>
+     }
+    @Html.AntiForgeryToken()
+
+    <input type="hidden" name="ResponseId" value="@Model.Form.ResponseId" />
+
+    @Html.Raw(Model.Form.RenderHtml(true))
+
+
+
+
+    <input type="hidden" id="HiddenFieldsList" name="HiddenFieldsList" value="@Model.Form.HiddenFieldsList" />
+    <input type="hidden" id="HighlightedFieldsList" name="HighlightedFieldsList" value="@Model.Form.HighlightedFieldsList" />
+    <input type="hidden" id="DisabledFieldsList" name="DisabledFieldsList" value="@Model.Form.DisabledFieldsList" />
+    <input type="hidden" id="RequiredFieldsList" name="RequiredFieldsList" value="@Model.Form.RequiredFieldsList" />
+    <input type="hidden" id="AssignList" name="AssignList" value="@Model.Form.AssignList" />
+    <input type="hidden" name="is_save_action" value="false" />
+            <input type="hidden"  name="is_save_action_Mobile" value="false" />
+    <input type="hidden" name="is_goto_action" value="false" />
+            <input type="hidden"  name="Get_Child_action" value="false" />
+            <input type="hidden"  name="Read_Response_action" value="false" />
+            <input type="hidden"  name="Go_Home_action" value="false" />
+            <input type="hidden"  name="Go_One_Level_Up_action" value="false" />
+            <input type="hidden"  name="Do_Not_Save_action" value="false" />
+	        <input type="hidden"  id="RelateButtonWasClicked"  name="Requested_View_Id" value="@HttpContext.Current.Session["RequestedViewId"]" /> 
+            <input type="hidden"  id="RelateButtonWasClicked_Temp"  name="Requested_View_Id_Temp" value="@HttpContext.Current.Session["RequestedViewId"]" /> 
+    <input type="hidden" name="HiddenStatusId" id="HiddenStatusId" value="false" />
+    <input type="hidden" name="HiddenIsSaved" id="HiddenIsSaved" value="false" />
+    <input type="hidden" name="HiddensuccessContent" id="HiddensuccessContent" value="false" />
+            <input type="hidden"  id="FormHasChanged"  name="Form_Has_Changed" value="@Model.Form.FormValuesHasChanged" /> 
+    <input type="hidden" id="CurrentCultureDateFormat" name="CurrentCultureDateFormat" value="@Model.Form.CurrentCultureDateFormat" />
+    <div id="nav">
+        <div id="pagesbottom">
+            <div id="prev" align="left">
+                &nbsp;
+                @if (Model.Form.CurrentPage != 1)
+                {
+                    <a onclick="Submit();" style="" href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.Form.ResponseId, PageNumber = Model.Form.CurrentPage - 1 })" class="prev" title="Previous Page">&nbsp;</a>
+                    @* <button class="prev" id="PreviousButton" value="PreviousButton" onclick="Previous();"  name="PreviousButton"  type="button" > &nbsp; Previous</button>*@
+                }
+            </div>
+
+            <div id="savediv" align="center">
+                @*<a  onclick="Save();" style="" class="save" title="Click this button to finish the survey later. Use the survey link and pass code provided to return to the survey at a later time.">&nbsp;</a> *@
+                <button type="button" onclick="Save();" id="Savebutton1" name="Savebutton" value="save" aria-label="Save">Save</button>
+                @*onclick="Save();"*@
+            </div>
+         
+            @if (Model.Form.CurrentPage == Model.Form.NumberOfPages)
+            {
+                if (Model.Form.SurveyInfo.SurveyId.ToString().ToLower() == @Session["RootFormId"].ToString().ToLower())
+                {
+                <div id="next" align="right" style="margin-top:-8px !important;">
+                    @*<a  name="Submitbutton" onclick="Submit();" class="submits" >Submit</a>*@
+                    <button onclick="EnableAllControls()" type="submit" name="Submitbutton" value="Submit">Submit</button>
+                </div>
+                }
+            }
+            else
+            {
+                <div id="next" align="right">
+                    <a onclick="Submit();" style="" href="@Url.RouteUrl(null, new { controller = "Survey", action = "Index", responseid = Model.Form.ResponseId, PageNumber = Model.Form.CurrentPage + 1 })" class="next" title="Next Page">&nbsp;</a>
+                    @*<button class="next"  name="ContinueButton" id="ContinueButton" onclick="Continue();" type="button" >Continue &nbsp; </button>*@
+                </div>
+            }
+        </div>
+    </div>
+
+}
+@* </div>*@ @*<div id="dialog" title="Your Survey has been saved." data-role="popup">
+                   <p>Please copy and save the <span style="font-weight:bold;">Survey Link</span> and <span style="font-weight:bold;">Pass Code</span> in order to return to the survey at a later time.</p>
+                <p><span style="font-weight:bold;">Survey Link:</span><br /><textarea id="url" cols="65"  style="  height:30px;  white-space:pre; background:#d6e7f5; border:1px solid #aecfea; padding:4px; margin-top:4px;" readonly="readonly"></textarea></p>
+
+               <p style="font-weight:bold;">Pass Code: <span id="spPassCode" style="font-size:12pt; background:#d6e7f5; border:1px solid #aecfea; padding:4px 10px;"></span></p>
+                  <hr/>
+                  <p>Optionally enter your email address to have the Survey Link and Pass Code emailed to you.</p>
+
+
+
+                <p><label for="email">Email:</label> <input id="email" type="text" style="width: 200px; margin-left:48px;"/></p>
+                  <p><label for="confirmemail">Confirm Email:</label> <input id="confirmemail" type="text" style="width: 200px;"/>
+                  <button id="send" type="button" class="login" style="width:50px">Send</button></p>
+                <br />
+                <p style="font-size: 8pt; padding: 5px; background: #ffffa8; margin-top:-5px;"><strong>Note:</strong> Your email address will not be saved and will only be used to send you the survey link.</p>
+    </div>
+*@
+
+<div id="DialogBox" title="Error">
+    <p><label id="DialogBoxPrempt">Prompt</label></p>
+    <p>
+        <input id="DialogBoxInput" type="text" aria-labelledby="DialogBoxPrempt" onclick="CCE_GetDateTimePicker();" style="width: 240px;" />
+        <input id="DialogBoxDateInput" type="date" aria-labelledby="DialogBoxPrempt" style="display:none;" />
+        <input id="DialogBoxTimeInput" type="time" step="1" aria-labelledby="DialogBoxPrempt" style="display:none;" />
+    </p>
+    <p style="text-align:left;">
+        <button id="YesButton" type="button" class="login" style="width:50px;" onclick="CCE_YesNoClick('Yes');">Yes</button>&nbsp;
+        <button id="NoButton" type="button" class="login" style="width:50px;" onclick="CCE_YesNoClick('No');">No</button>
+    </p>
+    <p style="text-align:right;">
+        <button id="DialogBoxOkButton" type="button" class="login" style="width:50px;" onclick="CCE_DialogBoxOkButton_Click();">OK</button>&nbsp;
+        <button id="DialogBoxCancelButton" type="button" class="login" style="width:70px;" onclick="CCE_CloseDialogBox();">Cancel</button>
+    </p>
+    <input type="hidden" id="DialogBoxHiddenField" name="HiddenFieldsList" value=" " />
+    <input type="hidden" id="DialogBoxType" name="DialogBoxType" value=" " />
+</div>
