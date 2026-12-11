@@ -23,7 +23,13 @@ if (Test-Path -LiteralPath $packagesConfigPath) {
     foreach ($path in @($centralVersionsPath, $projectAssetsPath)) {
         if (-not (Test-Path -LiteralPath $path)) { throw "Required PackageReference restore input does not exist: $path" }
     }
-    [xml]$centralVersions = Get-Content -LiteralPath $centralVersionsPath -Raw
+    [xml]$centralVersionDocument = Get-Content -LiteralPath $centralVersionsPath -Raw
+    $centralVersionDocuments = @($centralVersionDocument)
+    foreach ($import in $centralVersionDocument.Project.Import) {
+        $importPath = Join-Path $WebEnterDirectory $import.Project
+        if (-not (Test-Path -LiteralPath $importPath)) { throw "Required central package import does not exist: $importPath" }
+        $centralVersionDocuments += [xml](Get-Content -LiteralPath $importPath -Raw)
+    }
     $resolvedAssets = Get-Content -LiteralPath $projectAssetsPath -Raw | ConvertFrom-Json
 }
 function Get-RestoredPackageDirectory([string]$PackageId) {
@@ -33,7 +39,11 @@ function Get-RestoredPackageDirectory([string]$PackageId) {
         return Join-Path $WebEnterDirectory "packages\$PackageId.$($package.version)"
     }
 
-    $centralPackage = $centralVersions.SelectSingleNode("//*[local-name()='PackageVersion' and @Include='$PackageId']")
+    $centralPackage = $null
+    foreach ($centralVersionDocument in $centralVersionDocuments) {
+        $centralPackage = $centralVersionDocument.SelectSingleNode("//*[local-name()='PackageVersion' and @Include='$PackageId']")
+        if ($centralPackage) { break }
+    }
     if (-not $centralPackage) { throw "Central package version is missing for $PackageId." }
     $version = $centralPackage.GetAttribute('Version')
     $resolvedPackage = $resolvedAssets.libraries.PSObject.Properties |
