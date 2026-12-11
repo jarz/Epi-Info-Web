@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$KeepDatabase
+    [switch]$KeepDatabase,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -8,6 +9,8 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
     throw 'Run this script with Windows PowerShell (powershell.exe), not PowerShell Core.'
 }
 $workspace = Split-Path $PSScriptRoot -Parent
+$root = Split-Path $workspace -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $bin = Join-Path $workspace 'artifacts\bin\SurveyApi\Release'
 $dacpac = Join-Path $workspace 'artifacts\bin\Database\Release\EpiInfo.Database.EIWeb.dacpac'
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -51,7 +54,7 @@ try {
 
     $config = New-Object System.Xml.XmlDocument
     $config.LoadXml('<configuration><connectionStrings/><appSettings/></configuration>')
-    $webConfigPath = Join-Path (Split-Path $workspace -Parent) 'Epi-Info-Survey-API\Epi.Web.SurveyAPI\Web.config'
+    $webConfigPath = Join-Path $SurveyApiDirectory 'Epi.Web.SurveyAPI\Web.config'
     $webConfig = New-Object System.Xml.XmlDocument
     $webConfig.Load($webConfigPath)
     $runtime = $webConfig.SelectSingleNode('/configuration/runtime')

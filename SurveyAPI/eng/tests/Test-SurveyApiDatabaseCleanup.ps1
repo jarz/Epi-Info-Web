@@ -9,11 +9,11 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 $eng = Split-Path $PSScriptRoot -Parent
 $workspace = Split-Path $eng -Parent
 $root = Join-Path $workspace ("artifacts\tests\DatabaseCleanup_" + [guid]::NewGuid().ToString('N'))
-$testWorkspace = Join-Path $root 'Epi-Info-Survey-API'
+$testWorkspace = Join-Path $root 'SurveyAPI'
 $testEng = Join-Path $testWorkspace 'eng'
 $testBin = Join-Path $testWorkspace 'artifacts\bin\SurveyApi\Release'
 $testDatabase = Join-Path $testWorkspace 'artifacts\bin\Database\Release'
-$testApi = Join-Path $root 'Epi-Info-Survey-API\Epi.Web.SurveyAPI'
+$testApi = Join-Path $testWorkspace 'Epi.Web.SurveyAPI'
 $fixtureRoot = Join-Path $testWorkspace 'artifacts\tests\SurveyApiDatabase'
 $probe = Join-Path $testEng 'Invoke-SurveyApiDatabaseProbe.ps1'
 $source = Join-Path $testEng 'SurveyApiDatabaseProbe.cs'

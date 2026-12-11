@@ -102,8 +102,8 @@ known cross-survey mutation behavior documented in the workspace modernization
 notes. The workflow runs the portable modern tests; the separate real-IIS
 integration probe remains an opt-in local check.
 
-The fork's [synthetic web workflow](.github/workflows/synthetic-web.yml) runs
-on pushes, pull requests, and manual dispatch. Its harness and synthetic
-probes are maintained in this repository; Database-Web is checked out at a
-pinned revision as the schema input. It does not deploy or validate
-production hosting.
+The [Survey API synthetic workflow](../.github/workflows/survey-api-synthetic.yml)
+runs on Survey API changes, pull requests, and manual dispatch. Its harness and
+synthetic probes remain under `SurveyAPI/` in the combined repository;
+Database-Web is checked out at a pinned revision as the schema input. It does
+not deploy or validate production hosting.

@@ -10,11 +10,11 @@ $eng = Split-Path $PSScriptRoot -Parent
 $workspace = Split-Path $eng -Parent
 $repositoryRoot = Split-Path $workspace -Parent
 $root = Join-Path $workspace ("scratch\Path " + [guid]::NewGuid().ToString('N').Substring(0, 12))
-$testWorkspace = Join-Path $root 'Epi-Info-Survey-API'
+$testWorkspace = Join-Path $root 'SurveyAPI'
 $testEng = Join-Path $testWorkspace 'eng'
 $bin = Join-Path $testWorkspace 'artifacts\bin\SurveyApi\Release'
 $dac = Join-Path $testWorkspace 'artifacts\bin\Database\Release'
-$api = Join-Path $root 'Epi-Info-Survey-API\Epi.Web.SurveyAPI'
+$api = Join-Path $testWorkspace 'Epi.Web.SurveyAPI'
 $created = $false
 $instance = $null
 $server = $null
@@ -33,7 +33,7 @@ try {
     New-Item -ItemType Directory -Path (Split-Path $roslyn -Parent) -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $workspace 'artifacts\bin\SurveyApi\Release\_PublishedWebsites\Epi.Web.SurveyAPI\bin\roslyn') -Destination $roslyn -Recurse
     Copy-Item -LiteralPath (Join-Path $workspace 'artifacts\bin\Database\Release\EpiInfo.Database.EIWeb.dacpac') -Destination $dac
-    $apiSource = Join-Path $repositoryRoot 'Epi-Info-Survey-API\Epi.Web.SurveyAPI'
+    $apiSource = Join-Path $repositoryRoot 'SurveyAPI\Epi.Web.SurveyAPI'
     foreach ($item in @('Global.asax', 'Web.config', 'Scripts', 'Content')) {
         Copy-Item -LiteralPath (Join-Path $apiSource $item) -Destination $api -Recurse
     }

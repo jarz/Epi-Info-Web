@@ -30,7 +30,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 
 $workspace = Split-Path $PSScriptRoot -Parent
 $repositoryRoot = Split-Path $workspace -Parent
-$apiSource = Join-Path $repositoryRoot 'Epi-Info-Survey-API\Epi.Web.SurveyAPI'
+$apiSource = Join-Path $repositoryRoot 'SurveyAPI\Epi.Web.SurveyAPI'
 $binary = Join-Path $workspace 'artifacts\bin\SurveyApi\Release'
 $roslynDirectory = Join-Path $binary '_PublishedWebsites\Epi.Web.SurveyAPI\bin\roslyn'
 $iis = 'C:\Program Files\IIS Express\iisexpress.exe'
@@ -50,7 +50,7 @@ $identityDatabaseMayExist = $false
 $browserScript = Join-Path $PSScriptRoot 'browser-tests\survey-api-smoke.js'
 $nodeCommand = $null
 $dotnetCommand = $null
-$modernProject = Join-Path $repositoryRoot 'Epi-Info-Survey-API\modern\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj'
+$modernProject = Join-Path $repositoryRoot 'SurveyAPI\modern\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj'
 if ($IncludeModernProxySmoke) {
     $dotnetCommand = Get-Command dotnet.exe -ErrorAction SilentlyContinue
     if (-not $dotnetCommand -or -not (Test-Path -LiteralPath $modernProject -PathType Leaf)) {

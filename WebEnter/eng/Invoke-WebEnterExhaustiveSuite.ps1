@@ -14,7 +14,8 @@ param(
     # Extra arguments for `playwright test`, for example --project=chromium or --grep @auth.
     [string[]]$PlaywrightArguments = @(),
     # Keep one target's environment alive for interactive spec development instead of running the suite.
-    [switch]$Hold
+    [switch]$Hold,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,8 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 if ($Hold -and $Target -eq 'Both') { throw '-Hold requires -Target Current or -Target Baseline.' }
 
 $workspace = Split-Path $PSScriptRoot -Parent
+$root = Split-Path $workspace -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $browserTests = Join-Path $workspace 'eng\browser-tests'
 if (-not (Test-Path -LiteralPath (Join-Path $browserTests 'node_modules\@playwright\test\package.json'))) {
     throw 'Run `npm ci` in eng\browser-tests before running the exhaustive suite.'
@@ -72,6 +75,7 @@ foreach ($name in $targets) {
             PublishedMvcDirectory = (Join-Path $published 'Epi.Web')
             PublishedWcfDirectory = (Join-Path $published 'Epi.Web.WCF.SurveyHost')
             SuiteScript = (Join-Path $PSScriptRoot 'exhaustive\Invoke-WebEnterExhaustiveRun.ps1')
+            SurveyApiDirectory = $SurveyApiDirectory
             SkipBrowserProbe = $true
             # Both targets start from identical data: the synthetic probes (which add responses) run in the PR lane,
             # and the baseline predates fixes some of them guard.

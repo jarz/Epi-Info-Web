@@ -1,8 +1,14 @@
-name: Synthetic web validation
+name: Survey API synthetic validation
 
 on:
   push:
+    paths:
+      - 'SurveyAPI/**'
+      - '.github/workflows/survey-api-synthetic.yml'
   pull_request:
+    paths:
+      - 'SurveyAPI/**'
+      - '.github/workflows/survey-api-synthetic.yml'
   workflow_dispatch:
 
 permissions:
@@ -16,14 +22,12 @@ jobs:
       - name: Check out the product revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: Epi-Info-Survey-API
           persist-credentials: false
-          clean: false
       - name: Reject committed package and build caches
         shell: powershell
-        working-directory: Epi-Info-Survey-API
+        working-directory: SurveyAPI
         run: |
-          $files = @(git ls-files)
+          $files = @(git ls-files -- .)
           if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
           $payloads = @($files | Where-Object { $_ -match '(^|/)(packages|node_modules|bin|obj)/|(^|/)\.nuget/NuGet\.(exe|targets)$' })
           if ($payloads.Count) { throw "Restore and generated build payloads must not be committed: $($payloads -join ', ')" }
@@ -41,7 +45,7 @@ jobs:
           node-version: 22.23.5
       - name: Build and run synthetic validation
         shell: powershell
-        working-directory: Epi-Info-Survey-API
+        working-directory: SurveyAPI
         run: .\eng\Invoke-SurveyApiCiValidation.ps1
       - name: Set up .NET SDK for portable tests
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
@@ -49,7 +53,7 @@ jobs:
           dotnet-version: 10.0.404
       - name: Test portable authentication
         shell: powershell
-        working-directory: Epi-Info-Survey-API/portable
+        working-directory: SurveyAPI/portable
         run: |
           $project = '.\Epi.Web.SurveyAPI.Security.Tests\Epi.Web.SurveyAPI.Security.Tests.csproj'
           dotnet restore $project --locked-mode
@@ -63,7 +67,7 @@ jobs:
           }
       - name: Test modern pilot dispatch
         shell: powershell
-        working-directory: Epi-Info-Survey-API/modern
+        working-directory: SurveyAPI/modern
         run: |
           $project = '.\Epi.Web.SurveyAPI.Modern.Tests\Epi.Web.SurveyAPI.Modern.Tests.csproj'
           dotnet restore $project --locked-mode

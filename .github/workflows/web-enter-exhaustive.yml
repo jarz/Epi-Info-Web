@@ -40,9 +40,9 @@ jobs:
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: jarz/Epi-Info-Survey-API
-          ref: 8e513d42b5a32a633f9af9b541ebc28cbb19f15f
-          path: Epi-Info-Survey-API
+          repository: jarz/Epi-Info-Web
+          ref: f16ec9a2f1efed558d59381ce8fbf81d578e1ae0
+          path: API
           persist-credentials: false
 
       - name: Set up Node
@@ -65,9 +65,10 @@ jobs:
         shell: powershell
         working-directory: WebEnter
         run: |
+          $surveyApiDirectory = Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI'
           .\eng\Initialize-Build.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Build dependency initialization failed.' }
-          .\eng\Invoke-Build.ps1 -Repository @('SurveyApi', 'Database', 'WebEnter') -Configuration Release -Rebuild -Root $env:GITHUB_WORKSPACE -OutputDirectory artifacts\build
+          .\eng\Invoke-Build.ps1 -Repository @('SurveyApi', 'Database', 'WebEnter') -Configuration Release -Rebuild -Root $env:GITHUB_WORKSPACE -SurveyApiDirectory $surveyApiDirectory -OutputDirectory artifacts\build
           if ($LASTEXITCODE -ne 0) { throw 'Dependency and current Web Enter build failed.' }
 
       - name: Run exhaustive baseline/current differential suite (${{ matrix.shard.name }})
@@ -78,7 +79,8 @@ jobs:
         run: |
           .\eng\Invoke-GitHubHostedWebValidation.ps1 -HttpsPort 44500 -Validation {
             param($port)
-            .\eng\Invoke-WebEnterExhaustiveSuite.ps1 -Target Both -ResultsDirectory artifacts\tests\exhaustive\ci\${{ matrix.shard.name }} -HttpsPort $port
+            $surveyApiDirectory = Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI'
+            .\eng\Invoke-WebEnterExhaustiveSuite.ps1 -Target Both -ResultsDirectory artifacts\tests\exhaustive\ci\${{ matrix.shard.name }} -HttpsPort $port -SurveyApiDirectory $surveyApiDirectory
           }
 
       - name: Upload exhaustive differential artifacts (${{ matrix.shard.name }})

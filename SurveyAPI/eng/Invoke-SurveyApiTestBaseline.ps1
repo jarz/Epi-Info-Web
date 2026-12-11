@@ -1,16 +1,16 @@
 [CmdletBinding()]
 param(
     [string]$Root,
-    [string]$SurveyApiDirectory,
     [string]$NuGet,
     [string]$ArtifactsDirectory,
-    [string]$VisualStudioInstallation
+    [string]$VisualStudioInstallation,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Path $PSScriptRoot -Parent
 if ([string]::IsNullOrWhiteSpace($Root)) { $Root = Split-Path -Path $workspace -Parent }
-if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $Root 'Epi-Info-Survey-API' }
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $Root 'SurveyAPI' }
 if ([string]::IsNullOrWhiteSpace($NuGet)) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) { $ArtifactsDirectory = Join-Path $workspace 'artifacts' }
 
@@ -105,7 +105,7 @@ $failedTests = @($testResults.SelectNodes("//*[local-name()='UnitTestResult'][@o
 $status = if ($testExitCode -eq 0 -and $total -eq $expectedTotal -and $executed -eq $total -and $passed -eq $total -and $failed -eq 0) { 'Passed' } else { 'Failed' }
 
 $result = [pscustomobject]@{
-    TestProject = 'Epi-Info-Survey-API/Epi.Web.SurveyAPI.Tests'
+    TestProject = 'SurveyAPI/Epi.Web.SurveyAPI.Tests'
     SourceDirectory = $SurveyApiDirectory
     Configuration = 'Release'
     Platform = 'AnyCPU'

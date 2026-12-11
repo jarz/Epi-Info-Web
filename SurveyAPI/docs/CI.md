@@ -1,10 +1,11 @@
 # Survey API CI
 
-The [synthetic web workflow](../.github/workflows/synthetic-web.yml) runs on
-pushes, pull requests, and manual dispatch. The Survey API workflow, build
-runner, test baseline, browser smoke, and synthetic hosted probes live in this
-repository; it does not check out or pin Epi-Info-Workspace. Database-Web is
-checked out at a pinned revision as the schema input.
+The [synthetic web workflow](../../.github/workflows/survey-api-synthetic.yml)
+runs on Survey API changes, pull requests, and manual dispatch. The workflow
+lives at the combined repository root; the Survey API build runner, test
+baseline, browser smoke, and synthetic hosted probes remain under `SurveyAPI/`.
+It does not check out or pin Epi-Info-Workspace. Database-Web is checked out at
+a pinned revision as the schema input.
 
 ## Hosted validation
 
@@ -25,8 +26,9 @@ deployment, or external services.
 
 ## Local checks
 
-From the repository root in Windows PowerShell, with Visual Studio Build Tools,
-LocalDB, SqlPackage, IIS Express, Edge, Node.js, and NuGet available:
+From the `SurveyAPI` component directory in Windows PowerShell, with Visual
+Studio Build Tools, LocalDB, SqlPackage, IIS Express, Edge, Node.js, and NuGet
+available:
 
 ```powershell
 .\eng\Initialize-Build.ps1
@@ -38,9 +40,8 @@ Pop-Location
 .\eng\Invoke-SurveyApiValidation.ps1 -IncludeBrowserSmoke
 ```
 
-The optional `WebSurvey` and `WebEnter` build targets resolve to
-`Epi-Info-Web\WebSurvey` and `Epi-Info-Web\WebEnter` under `-Root` (by default,
-the parent directory of the Survey API checkout).
+The optional `WebSurvey` and `WebEnter` build targets resolve to `WebSurvey`
+and `WebEnter` under `-Root` (by default, the combined repository root).
 
 `Invoke-SurveyApiValidation.ps1` uses the existing localhost HTTPS binding on
 port 44300 by default; it does not create or alter machine-level bindings.

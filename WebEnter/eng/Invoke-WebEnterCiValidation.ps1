@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44500
+    [int]$HttpsPort = 44500,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or
 $eng = $PSScriptRoot
 $webEnter = Split-Path $eng -Parent
 $root = Split-Path $webEnter -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $artifacts = Join-Path $webEnter 'artifacts'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $testPlatform = & (Join-Path $eng 'Get-WebTestPlatform.ps1')
@@ -30,7 +32,7 @@ $requiredInputs = @(
     'C:\Program Files\IIS Express\iisexpress.exe',
     'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config',
     (Join-Path $webEnter 'Epi Info Web Enter.sln'),
-    (Join-Path $root 'Epi-Info-Survey-API\Epi.Web.SurveyAPI.sln'),
+    (Join-Path $SurveyApiDirectory 'Epi.Web.SurveyAPI.sln'),
     (Join-Path $root 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
 )
 foreach ($path in $requiredInputs) {
@@ -77,7 +79,8 @@ Write-Output "Node.js $nodeVersion and Microsoft Edge are available."
 
 & (Join-Path $eng 'Initialize-Build.ps1')
 & (Join-Path $eng 'Invoke-Build.ps1') -Repository @('SurveyApi', 'Database', 'WebEnter') `
-    -Configuration Release -Rebuild -Root $root -OutputDirectory (Join-Path $artifacts 'build')
+    -Configuration Release -Rebuild -Root $root -SurveyApiDirectory $SurveyApiDirectory `
+    -OutputDirectory (Join-Path $artifacts 'build')
 
 $browserTests = Join-Path $eng 'browser-tests'
 Push-Location $browserTests
@@ -110,7 +113,8 @@ foreach ($smoke in @('web-enter-report-smoke.js', 'web-enter-desktop-smoke.js', 
 & (Join-Path $eng 'Invoke-GitHubHostedWebValidation.ps1') -HttpsPort $HttpsPort -Validation {
     param($port)
     & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product WebEnter -HttpsPort $port `
-        -PublishedMvcDirectory $publishedWebEnter -PublishedWcfDirectory $publishedWebEnterWcf
+        -PublishedMvcDirectory $publishedWebEnter -PublishedWcfDirectory $publishedWebEnterWcf `
+        -SurveyApiDirectory $SurveyApiDirectory
     & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebEnter -HttpsPort $port
 }
 Write-Output 'CI validation passed for WebEnter.'

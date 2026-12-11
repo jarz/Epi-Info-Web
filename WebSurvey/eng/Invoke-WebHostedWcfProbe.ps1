@@ -13,7 +13,9 @@ param(
 
     # Engines used for hosted desktop entry and manager/report/export probes; mobile emulation remains Edge.
     [ValidateSet('edge', 'firefox', 'webkit')]
-    [string[]]$DesktopBrowserEngines = @('edge')
+    [string[]]$DesktopBrowserEngines = @('edge'),
+    # Historical Survey API fixture directory for CI regression builds.
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +25,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 
 $workspace = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $workspace -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $isEnter = $Product -eq 'WebEnter'
 $repository = if ($isEnter) { 'WebEnter' } else { 'WebSurvey' }
 $serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.svc' }
@@ -107,7 +110,8 @@ $oldKey = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_WCF_KEY', 'Proces
 $oldBrowserEngine = [Environment]::GetEnvironmentVariable('BROWSER_ENGINE', 'Process')
 
 try {
-    $output = @(& $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe -KeepDatabase 2>&1)
+    $output = @(& $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe `
+        -SurveyApiDirectory $SurveyApiDirectory -KeepDatabase 2>&1)
     if ($LASTEXITCODE -ne 0) {
         $output | ForEach-Object { Write-Output $_ }
         throw "Synthetic database probe failed ($LASTEXITCODE)."

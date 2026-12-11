@@ -44,9 +44,9 @@ jobs:
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: jarz/Epi-Info-Survey-API
-          ref: b1466aa4d4c4c4cb0b8316860091e80ddbc86073
-          path: Epi-Info-Survey-API
+          repository: jarz/Epi-Info-Web
+          ref: 6ca2fc779a03132be80b76ec5f65642e49739c8b
+          path: API
           persist-credentials: false
           clean: false
       - name: Set up Node
@@ -66,4 +66,4 @@ jobs:
       - name: Build and run synthetic validation
         shell: powershell
         working-directory: WebSurvey
-        run: .\eng\Invoke-WebSurveyCiValidation.ps1
+        run: .\eng\Invoke-WebSurveyCiValidation.ps1 -SurveyApiDirectory (Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI')

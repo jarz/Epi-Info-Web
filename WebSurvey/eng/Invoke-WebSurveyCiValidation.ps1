@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44500
+    [int]$HttpsPort = 44500,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or
 $eng = $PSScriptRoot
 $webSurvey = Split-Path $eng -Parent
 $root = Split-Path $webSurvey -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $artifacts = Join-Path $webSurvey 'artifacts'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $testPlatform = & (Join-Path $eng 'Get-WebTestPlatform.ps1')
@@ -30,7 +32,7 @@ $requiredInputs = @(
     'C:\Program Files\IIS Express\iisexpress.exe',
     'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config',
     (Join-Path $webSurvey 'Epi Info Web Survey.sln'),
-    (Join-Path $root 'Epi-Info-Survey-API\Epi.Web.SurveyAPI.sln'),
+    (Join-Path $SurveyApiDirectory 'Epi.Web.SurveyAPI.sln'),
     (Join-Path $root 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
 )
 foreach ($path in $requiredInputs) {
@@ -81,7 +83,8 @@ Write-Output "Node.js $nodeVersion and Microsoft Edge are available."
 & (Join-Path $eng 'tests\Test-WebSurveyTestResults.ps1')
 & (Join-Path $eng 'tests\Test-GitHubHostedWebValidation.ps1')
 & (Join-Path $eng 'Invoke-Build.ps1') -Repository @('SurveyApi', 'Database', 'WebSurvey') `
-    -Configuration Release -Rebuild -Root $root -OutputDirectory (Join-Path $artifacts 'build')
+    -Configuration Release -Rebuild -Root $root -SurveyApiDirectory $SurveyApiDirectory `
+    -OutputDirectory (Join-Path $artifacts 'build')
 
 $browserTests = Join-Path $eng 'browser-tests'
 Push-Location $browserTests
@@ -111,7 +114,8 @@ foreach ($smoke in @(
 & (Join-Path $eng 'tests\Test-GitHubHostedWebCleanup.ps1') -HttpsPort $HttpsPort
 & (Join-Path $eng 'Invoke-GitHubHostedWebValidation.ps1') -HttpsPort $HttpsPort -Validation {
     param($port)
-    & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product WebSurvey -HttpsPort $port
+    & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product WebSurvey -HttpsPort $port `
+        -SurveyApiDirectory $SurveyApiDirectory
     & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebSurvey -HttpsPort $port
 }
 Write-Output 'CI validation passed for WebSurvey.'

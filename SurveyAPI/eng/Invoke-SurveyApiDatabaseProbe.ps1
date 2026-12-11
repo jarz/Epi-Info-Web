@@ -51,7 +51,7 @@ try {
 
     $config = New-Object System.Xml.XmlDocument
     $config.LoadXml('<configuration><connectionStrings/><appSettings/></configuration>')
-    $webConfigPath = Join-Path (Split-Path $workspace -Parent) 'Epi-Info-Survey-API\Epi.Web.SurveyAPI\Web.config'
+    $webConfigPath = Join-Path $workspace 'Epi.Web.SurveyAPI\Web.config'
     $webConfig = New-Object System.Xml.XmlDocument
     $webConfig.Load($webConfigPath)
     $runtime = $webConfig.SelectSingleNode('/configuration/runtime')

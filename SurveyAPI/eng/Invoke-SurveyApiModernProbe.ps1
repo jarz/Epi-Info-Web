@@ -9,7 +9,7 @@ if ($PSVersionTable.PSVersion -lt [version]'7.4') {
     throw 'PowerShell 7.4 or later is required.'
 }
 $workspace = Split-Path $PSScriptRoot -Parent
-$product = Join-Path (Split-Path $workspace -Parent) 'Epi-Info-Survey-API'
+$product = $workspace
 $dotnetCommand = Get-Command $DotNet -ErrorAction Stop
 $dotnetPath = $dotnetCommand.Source
 $windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

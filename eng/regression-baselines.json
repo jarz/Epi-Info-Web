@@ -29,6 +29,17 @@
         "Epi.Web/bin/Epi.Web.EF.dll.config"
       ],
       "commitMap": "eng/history-import-maps/WebSurvey-commit-map.txt"
+    },
+    "SurveyAPI": {
+      "sourceRepository": "jarz/Epi-Info-Survey-API",
+      "sourceTip": "b83228ff3ff0d58e7b147cb1ddbec9c1351debab",
+      "importedTip": "961ec4b37d36aba02459ac61222adda15ae94ca1",
+      "sourceTree": "f4af65191acd7d4ac30b9af30250c77c5a7ce6ce",
+      "importedProductTree": "0788b62348a628fab0ee9a3b0ecad0b21822b728",
+      "redactedPaths": [
+        "Epi.Web.SurveyAPI/App.Config"
+      ],
+      "commitMap": "eng/history-import-maps/SurveyAPI-commit-map.txt"
     }
   },
   "WebEnter": {
@@ -53,6 +64,30 @@
         "Epi.Web.EF/App.Config",
         "Epi.Web.SurveyManager.Test/app.config"
       ]
+    }
+  },
+  "SurveyAPI": {
+    "fixtures": {
+      "webEnterSyntheticAndExhaustive": {
+        "purpose": "Historical Survey API dependency for Web Enter synthetic and exhaustive validation",
+        "originalCommit": "8e513d42b5a32a633f9af9b541ebc28cbb19f15f",
+        "originalTree": "0ca4bb860019ee10afdbce20541678e6e63cd56c",
+        "importedCommit": "f16ec9a2f1efed558d59381ce8fbf81d578e1ae0",
+        "importedProductTree": "ae14ada8a915417c6295787b4081ce79fc27b22f",
+        "redactedPaths": [
+          "Epi.Web.SurveyAPI/App.Config"
+        ]
+      },
+      "webSurveySynthetic": {
+        "purpose": "Historical Survey API dependency for Web Survey synthetic validation",
+        "originalCommit": "b1466aa4d4c4c4cb0b8316860091e80ddbc86073",
+        "originalTree": "f7a6e7749f9006d349bd982d3f042cf032b38755",
+        "importedCommit": "6ca2fc779a03132be80b76ec5f65642e49739c8b",
+        "importedProductTree": "4ef100a73075cd39033bb8a13a2e3e0f9e930e36",
+        "redactedPaths": [
+          "Epi.Web.SurveyAPI/App.Config"
+        ]
+      }
     }
   }
 }

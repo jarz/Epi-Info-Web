@@ -47,9 +47,9 @@ jobs:
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: jarz/Epi-Info-Survey-API
-          ref: 8e513d42b5a32a633f9af9b541ebc28cbb19f15f
-          path: Epi-Info-Survey-API
+          repository: jarz/Epi-Info-Web
+          ref: f16ec9a2f1efed558d59381ce8fbf81d578e1ae0
+          path: API
           persist-credentials: false
           clean: false
       - name: Set up Node
@@ -69,7 +69,7 @@ jobs:
       - name: Build and run synthetic validation
         shell: powershell
         working-directory: WebEnter
-        run: .\eng\Invoke-WebEnterCiValidation.ps1
+        run: .\eng\Invoke-WebEnterCiValidation.ps1 -SurveyApiDirectory (Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI')
       - name: Upload package baseline comparison
         if: always()
         uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4.4.0
