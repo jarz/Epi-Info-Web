@@ -132,7 +132,9 @@ foreach ($item in $baselineAssets.references) {
 
 $report = [pscustomobject]@{
     baselineRef = $BaselineRef
+    baselineOriginalRef = $baselineBuild.OriginalRef
     baselineCommit = $baselineBuild.Commit
+    baselineProductTree = $baselineBuild.ProductTree
     baselineOut = $baselineOut
     currentOut = $CurrentOutDirectory
     files = [pscustomobject]@{

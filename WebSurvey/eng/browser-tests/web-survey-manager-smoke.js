@@ -7,7 +7,7 @@ const { launchBrowser } = require('./launch-browser');
 const { clickMaskedInput } = require('./masked-input');
 
 async function main() {
-    const web = path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Survey', 'Epi.Web');
+    const web = path.resolve(__dirname, '..', '..', 'Epi.Web');
     const readView = (...parts) => fs.readFileSync(path.join(web, 'Views', ...parts), 'utf8')
         .replace(/@\*[\s\S]*?\*@|<!--[\s\S]*?-->/g, '');
     const layout = readView('Shared', '_LayoutPage2.cshtml');

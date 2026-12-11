@@ -7,7 +7,7 @@ const { launchBrowser } = require('./launch-browser');
 const { clickMaskedInput } = require('./masked-input');
 
 async function main() {
-    const web = path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Survey', 'Epi.Web');
+    const web = path.resolve(__dirname, '..', '..', 'Epi.Web');
     const layout = fs.readFileSync(path.join(web, 'Views', 'Shared', '_Layout.cshtml'), 'utf8')
         .replace(/@\*[\s\S]*?\*@|<!--[\s\S]*?-->/g, '');
     const scripts = [...layout.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];

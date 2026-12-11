@@ -24,7 +24,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 $workspace = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $workspace -Parent
 $isEnter = $Product -eq 'WebEnter'
-$repository = if ($isEnter) { 'Epi-Info-Web-Enter' } else { 'Epi-Info-Web-Survey' }
+$repository = if ($isEnter) { 'WebEnter' } else { 'WebSurvey' }
 $serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.svc' }
 $serviceContract = if ($isEnter) { 'IEWEDataService' } else { 'IDataService' }
 $commonAssembly = if ($isEnter) { 'Epi.Web.Enter.Common.dll' } else { 'Epi.Web.Common.dll' }

@@ -1,8 +1,18 @@
-name: Synthetic web validation
+name: Web Enter synthetic validation
 
 on:
   push:
+    paths:
+      - 'WebEnter/**'
+      - 'Shared/**'
+      - 'eng/regression-baselines.json'
+      - '.github/workflows/web-enter-synthetic.yml'
   pull_request:
+    paths:
+      - 'WebEnter/**'
+      - 'Shared/**'
+      - 'eng/regression-baselines.json'
+      - '.github/workflows/web-enter-synthetic.yml'
   workflow_dispatch:
 
 permissions:
@@ -13,15 +23,14 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - name: Check out the Web Enter revision
+      - name: Check out the combined repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: Epi-Info-Web-Enter
+          fetch-depth: 0
           persist-credentials: false
-          clean: false
       - name: Reject committed package and build caches
         shell: powershell
-        working-directory: Epi-Info-Web-Enter
+        working-directory: WebEnter
         run: |
           $files = @(git ls-files)
           if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
@@ -49,7 +58,7 @@ jobs:
           node-version: 22.23.5
       - name: Restore and verify browser assets
         shell: powershell
-        working-directory: Epi-Info-Web-Enter
+        working-directory: WebEnter
         run: |
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency restore failed.' }
@@ -59,5 +68,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Frontend asset tests failed.' }
       - name: Build and run synthetic validation
         shell: powershell
-        working-directory: Epi-Info-Web-Enter
+        working-directory: WebEnter
         run: .\eng\Invoke-WebEnterCiValidation.ps1
+      - name: Upload package baseline comparison
+        if: always()
+        uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4.4.0
+        with:
+          name: web-enter-package-baseline
+          if-no-files-found: warn
+          retention-days: 14
+          path: WebEnter/artifacts/tests/baseline-package-diff/**

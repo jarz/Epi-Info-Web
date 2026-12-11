@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 async function main() {
     const web = process.argv[2]
         ? path.resolve(process.argv[2])
-        : path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Enter', 'Epi.Web');
+        : path.resolve(__dirname, '..', '..', 'Epi.Web');
     const layout = fs.readFileSync(path.join(web, 'Views', 'Shared', '_LayoutPage3.cshtml'), 'utf8');
     const activeLayout = layout.replace(/@\*[\s\S]*?\*@/g, '').replace(/<!--[\s\S]*?-->/g, '');
     assert.doesNotMatch(activeLayout, /https:\/\/code\.jquery\.com/);

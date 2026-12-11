@@ -7,7 +7,7 @@ const path = require('node:path');
 const { launchBrowser } = require('./launch-browser');
 
 async function main() {
-    const web = path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Survey', 'Epi.Web');
+    const web = path.resolve(__dirname, '..', '..', 'Epi.Web');
     const layout = fs.readFileSync(path.join(web, 'Views', 'Shared', '_Layout.Mobile.cshtml'), 'utf8')
         .replace(/@\*[\s\S]*?\*@|<!--[\s\S]*?-->/g, '');
     const mobileView = fs.readFileSync(path.join(web, 'Views', 'Survey', 'Index.Mobile.cshtml'), 'utf8')

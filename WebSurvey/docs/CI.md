@@ -1,9 +1,11 @@
 # Web Survey CI
 
-The [synthetic web workflow](../.github/workflows/synthetic-web.yml) runs on
-pushes, pull requests, and manual dispatch. The workflow and Web Survey build,
-test, browser, and hosted-probe tooling live in this repository; it does not
-check out or pin Epi-Info-Workspace.
+The [synthetic web workflow](../../.github/workflows/web-survey-synthetic.yml)
+runs on changes to Web Survey and manual dispatch. The
+[offline browser matrix](../../.github/workflows/web-survey-offline-ui.yml)
+remains scheduled and manually dispatched. These workflow definitions live at
+the combined repository root; the product build, test, browser, and hosted
+probe tooling remains under `WebSurvey/`.
 
 ## Runner requirements
 
@@ -62,7 +64,7 @@ databases, hosted packages, or logs. The synthetic checks do not validate
 production credentials, live identity providers, SMTP, deployment, or
 production hosting.
 
-The scheduled [offline browser matrix](../.github/workflows/offline-ui-browser-matrix.yml)
+The scheduled [offline browser matrix](../../.github/workflows/web-survey-offline-ui.yml)
 runs the desktop, mobile, manager and chart UI smokes in Chromium, Firefox and
 WebKit on isolated Windows runners. These use synthetic local fixtures, local
 assets and a loopback-only HTTP endpoint; browser routing is not a network
@@ -95,7 +97,7 @@ npm ci --ignore-scripts
 npm run assets:restore
 npm run assets:test
 .\eng\Initialize-Build.ps1
-.\eng\Invoke-Build.ps1 -Repository @('SurveyApi','Database','WebSurvey') -Configuration Release -Rebuild
+.\eng\Invoke-Build.ps1 -Repository WebSurvey -Configuration Release -Rebuild
 .\eng\Invoke-WebSurveyTestBaseline.ps1 -Root C:\ei -WebSurveyDirectory . -OutputDirectory .\artifacts\tests\WebSurvey
 Push-Location .\eng\browser-tests
 npm ci --ignore-scripts

@@ -29,7 +29,7 @@ existing checked-in plugin and parser binaries in `Epi.Web.CheckCodeEngine`.
 The WCF host explicitly restores EF 6.5.2 so its published site includes the
 configured SQL Server provider.
 The [CI build instructions](docs/CI.md) document the verified Windows build, private .NET Framework reference assemblies, and local synthetic validation commands. DynamicForms and the web application use their check-code/Common source projects rather than configuration-specific or stale application DLLs. Compilation alone does not validate hosting or database/service connectivity.
-The [synthetic web workflow](.github/workflows/synthetic-web.yml) runs on pushes, pull requests, and manual dispatch using tooling maintained in this repository and pinned Database and Survey API revisions as cross-repository inputs. It exercises the unit baseline, published Report/desktop/mobile browser smokes, and synthetic WCF/MVC wiring on a disposable Windows runner; it does not deploy or validate production hosting.
+The [synthetic web workflow](../.github/workflows/web-enter-synthetic.yml) runs on pushes, pull requests, and manual dispatch using tooling maintained in the combined repository and pinned Database and Survey API revisions as cross-repository inputs. It exercises the unit baseline, published Report/desktop/mobile browser smokes, and synthetic WCF/MVC wiring on a disposable Windows runner; it does not deploy or validate production hosting.
 The database for the project can be found in Epi Info Web Database repository:
 https://github.com/Epi-Info/Epi-Info-Database-Web
 

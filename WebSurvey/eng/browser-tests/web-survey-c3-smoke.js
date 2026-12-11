@@ -5,7 +5,7 @@ const path = require('node:path');
 const { launchBrowser } = require('./launch-browser');
 
 async function main() {
-    const web = path.resolve(__dirname, '..', '..', '..', 'Epi-Info-Web-Survey', 'Epi.Web');
+    const web = path.resolve(__dirname, '..', '..', 'Epi.Web');
     const browser = await launchBrowser();
     try {
         const context = await browser.newContext({ offline: true, serviceWorkers: 'block' });

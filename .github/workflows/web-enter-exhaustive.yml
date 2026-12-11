@@ -1,4 +1,4 @@
-name: Exhaustive web regression
+name: Web Enter exhaustive regression
 
 on:
   schedule:
@@ -23,10 +23,9 @@ jobs:
           - name: desktop-engines
             projects: firefox-mvc,webkit-mvc
     steps:
-      - name: Check out the Web Enter revision
+      - name: Check out the combined repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: Epi-Info-Web-Enter
           fetch-depth: 0
           persist-credentials: false
 
@@ -53,7 +52,7 @@ jobs:
 
       - name: Restore browser test dependencies
         shell: powershell
-        working-directory: Epi-Info-Web-Enter\eng\browser-tests
+        working-directory: WebEnter\eng\browser-tests
         run: |
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Browser test dependency restore failed.' }
@@ -64,7 +63,7 @@ jobs:
 
       - name: Prepare .NET build dependencies
         shell: powershell
-        working-directory: Epi-Info-Web-Enter
+        working-directory: WebEnter
         run: |
           .\eng\Initialize-Build.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Build dependency initialization failed.' }
@@ -73,7 +72,7 @@ jobs:
 
       - name: Run exhaustive baseline/current differential suite (${{ matrix.shard.name }})
         shell: powershell
-        working-directory: Epi-Info-Web-Enter
+        working-directory: WebEnter
         env:
           EPI_EXHAUSTIVE_PROJECTS: ${{ matrix.shard.projects }}
         run: |
@@ -90,16 +89,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: |
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/differential-report.json
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/commit.txt
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/commit.txt
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/report.json
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/report.json
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/db-snapshot.json
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/db-snapshot.json
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/recordings/**
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/recordings/**
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/screens/**
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/screens/**
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/server-errors/**
-            Epi-Info-Web-Enter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/server-errors/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/differential-report.json
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/commit.txt
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/commit.txt
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/report.json
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/report.json
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/db-snapshot.json
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/db-snapshot.json
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/recordings/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/recordings/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/screens/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/screens/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/baseline/server-errors/**
+            WebEnter/artifacts/tests/exhaustive/ci/${{ matrix.shard.name }}/current/server-errors/**

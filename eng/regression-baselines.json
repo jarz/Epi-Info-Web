@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "imports": {
+    "WebEnter": {
+      "sourceRepository": "jarz/Epi-Info-Web-Enter",
+      "sourceTip": "257b428eede4b026bf9a17cc902e0d4678057155",
+      "importedTip": "70cb69076d157fdd434b1945bc8af0b50c541809",
+      "sourceTree": "b15ec0ba3acf769dee482d763defaf0b9f4d1fc2",
+      "importedProductTree": "57018b16dd4d15400fb974517df060acba2ee3ce",
+      "redactedPaths": [
+        "Epi.Web.EF/App.Config",
+        "Epi.Web.SurveyManager.Test/app.config",
+        "Epi.Web.WCF.PublishServer/Web.config"
+      ],
+      "commitMap": "eng/history-import-maps/WebEnter-commit-map.txt"
+    },
+    "WebSurvey": {
+      "sourceRepository": "jarz/Epi-Info-Web-Survey",
+      "sourceTip": "1864a56632a22fcdbccc7eee15c000b43aff12d3",
+      "importedTip": "45a1e5663d58d639f72210322344e402bbc958d9",
+      "sourceTree": "7bd86a0ababfb658000e96e86143345af3c6f51f",
+      "importedProductTree": "471e419415ff01b8a98acc3bc55e3a6184c0d9fa",
+      "redactedPaths": [
+        "Epi.Web.EF/App.Config",
+        "Epi.Web.SurveyManager.Test/app.config",
+        "Epi.Web.SurveyManager_Test/app.config",
+        "Epi.Web.WCF.PublishServer/Web.config",
+        "Epi.Web/Web.config",
+        "Epi.Web/bin/Epi.Web.EF.dll.config"
+      ],
+      "commitMap": "eng/history-import-maps/WebSurvey-commit-map.txt"
+    }
+  },
+  "WebEnter": {
+    "packageComparison": {
+      "purpose": "Published MVC/WCF package comparison",
+      "originalCommit": "fab697e797322d908e05f38484a67761f226f984",
+      "originalTree": "d0223f156dfc76e606959d9b30b025e5f398b417",
+      "importedCommit": "752f2e7ce2a1d15915bfb57ad1f4c7a868f9ce36",
+      "importedProductTree": "04b144c66a9e39f9d99223784c83b8d8c5e6024d",
+      "redactedPaths": [
+        "Epi.Web.EF/App.Config",
+        "Epi.Web.SurveyManager.Test/app.config"
+      ]
+    },
+    "exhaustiveDifferential": {
+      "purpose": "Accepted browser regression state",
+      "originalCommit": "9fc7a9d1d95511169f4829d4c8543ed065b20bd0",
+      "originalTree": "5a6746329444c051c2252412214332b5bdac7efa",
+      "importedCommit": "fc737425f267707ab58785676ca3c0076c0c3c31",
+      "importedProductTree": "cd0b6e702d0922483991a08d0160ed118d9426cd",
+      "redactedPaths": [
+        "Epi.Web.EF/App.Config",
+        "Epi.Web.SurveyManager.Test/app.config"
+      ]
+    }
+  }
+}

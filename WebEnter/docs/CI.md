@@ -1,17 +1,22 @@
 # Web Enter CI
 
-The [synthetic web workflow](../.github/workflows/synthetic-web.yml) runs on
-pushes, pull requests, and manual dispatch. The workflow and Web Enter-specific
-build, test, packaging, browser, and hosted-probe tooling live in this
-repository; it does not check out or pin Epi-Info-Workspace.
+The [synthetic web workflow](../../.github/workflows/web-enter-synthetic.yml)
+runs on changes to Web Enter and manual dispatch. The
+[exhaustive regression workflow](../../.github/workflows/web-enter-exhaustive.yml)
+runs nightly and by manual dispatch. Workflow definitions live at the combined
+repository root; the Web Enter-specific build, test, packaging, browser, and
+hosted-probe tooling remains under `WebEnter/`.
 
-The [exhaustive regression workflow](../.github/workflows/exhaustive-web.yml)
-runs nightly and by manual dispatch. It executes baseline/current differential
+The exhaustive workflow executes baseline/current differential
 comparisons in three shards (edge, mobile, desktop engines) using
 `eng\Invoke-WebEnterExhaustiveSuite.ps1 -Target Both`. The suite is pinned to
-the accepted product state at `9fc7a9d`; update that pin only when intentionally
-accepting a new regression baseline. This is separate from the published-package
-comparison, which remains pinned to `fab697e`. Synthetic fixture IDs that affect
+the accepted product state at `9fc7a9d`; package comparison uses `fab697e`.
+Both original commits are mapped to history-rewritten commits in
+[`eng\regression-baselines.json`](../../eng/regression-baselines.json); full
+commit maps and credential-redaction provenance are documented in
+[`eng\README-history-import.md`](../../eng/README-history-import.md). Change
+these baselines only when intentionally accepting a new regression state.
+Synthetic fixture IDs that affect
 visible values or ordering are fixed across the isolated baseline/current runs;
 server-generated organization keys are masked in the organization-list
 screenshots with a color matched to the row background. Each shard publishes

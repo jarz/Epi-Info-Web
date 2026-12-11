@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Path $PSScriptRoot -Parent
 if ([string]::IsNullOrWhiteSpace($Root)) { $Root = Split-Path -Path $workspace -Parent }
-if ([string]::IsNullOrWhiteSpace($WebEnterDirectory)) { $WebEnterDirectory = Join-Path $Root 'Epi-Info-Web-Enter' }
+if ([string]::IsNullOrWhiteSpace($WebEnterDirectory)) { $WebEnterDirectory = Join-Path $Root 'WebEnter' }
 if ([string]::IsNullOrWhiteSpace($NuGet)) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if ([string]::IsNullOrWhiteSpace($ArtifactsDirectory)) { $ArtifactsDirectory = Join-Path $workspace 'artifacts' }
 
@@ -137,7 +137,7 @@ $failedTests = @($testResults.SelectNodes("//*[local-name()='UnitTestResult'][@o
 $status = if ($testExitCode -eq 0 -and $total -gt 0 -and $total -eq $expectedTotal -and $executed -eq $total -and $passed -eq $total -and $failed -eq 0) { 'Passed' } else { 'Failed' }
 
 $result = [pscustomobject]@{
-    TestProject = 'Epi-Info-Web-Enter/Epi.Web.Test'
+    TestProject = 'WebEnter/Epi.Web.Test'
     SourceDirectory = $WebEnterDirectory
     Configuration = 'Release'
     Platform = 'AnyCPU'

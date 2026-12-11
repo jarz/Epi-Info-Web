@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $PSBoundParameters.ContainsKey('WebEnterDirectory')) {
-    $WebEnterDirectory = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Epi-Info-Web-Enter'
+    $WebEnterDirectory = Split-Path $PSScriptRoot -Parent
 }
 $WebEnterDirectory = (Resolve-Path -LiteralPath $WebEnterDirectory).ProviderPath
 $workspace = Split-Path $PSScriptRoot -Parent

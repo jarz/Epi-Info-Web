@@ -27,7 +27,7 @@ if (-not (Test-Path $testRunner)) { throw "VSTest console was not found: $testRu
 if (-not (Test-Path $NuGet)) { throw "NuGet CLI is missing: $NuGet. Run eng\Initialize-Build.ps1 first." }
 & (Join-Path $PSScriptRoot 'Test-LegacyFrameworkReferences.ps1')
 
-if ([string]::IsNullOrWhiteSpace($WebSurveyDirectory)) { $WebSurveyDirectory = Join-Path $Root 'Epi-Info-Web-Survey' }
+if ([string]::IsNullOrWhiteSpace($WebSurveyDirectory)) { $WebSurveyDirectory = Join-Path $Root 'WebSurvey' }
 if ([string]::IsNullOrWhiteSpace($BinaryDirectory)) { $BinaryDirectory = Join-Path $workspace 'artifacts\bin\WebSurveyTests\Release' }
 $webSurveyDirectory = $WebSurveyDirectory
 $solution = Join-Path $webSurveyDirectory 'Epi Info Web Survey.sln'
@@ -106,7 +106,7 @@ $failed = $verified.Failed
 $status = if ($testExitCode -eq 0 -and $total -gt 0 -and $total -eq $expectedTotal -and $executed -eq $total -and $passed -eq $total -and $failed -eq 0) { 'Passed' } else { 'Failed' }
 
 $result = [pscustomobject]@{
-    TestProject = 'Epi-Info-Web-Survey/Epi.Web.Test'
+    TestProject = 'WebSurvey/Epi.Web.Test'
     Configuration = 'Release'
     Platform = 'AnyCPU'
     TestFramework = 'NUnit 5.0.0 / NUnit3TestAdapter 6.3.1 / VSTest (Build Tools)'

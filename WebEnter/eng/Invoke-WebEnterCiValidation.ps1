@@ -95,6 +95,10 @@ finally { Pop-Location }
 & (Join-Path $eng 'Invoke-WebEnterTestBaseline.ps1') -Root $root `
     -WebEnterDirectory $webEnter -ArtifactsDirectory $artifacts
 $publishedWebEnter = & (Join-Path $eng 'Test-WebEnterViewPackage.ps1') -WebEnterDirectory $webEnter -IncludeWcf
+$currentOut = Split-Path (Split-Path $publishedWebEnter -Parent) -Parent
+$packageDiffDirectory = Join-Path $artifacts ("tests\baseline-package-diff\" + (Get-Date -Format 'yyyyMMdd-HHmmssfff'))
+& (Join-Path $eng 'Compare-WebEnterPublishedPackage.ps1') -BaselineRef fab697e `
+    -CurrentOutDirectory $currentOut -ResultsDirectory $packageDiffDirectory
 & (Join-Path $eng 'tests\Test-WebEnterConfigTemplate.ps1') -WebEnterDirectory $webEnter
 $publishedWebEnterWcf = Join-Path (Split-Path $publishedWebEnter -Parent) 'Epi.Web.WCF.SurveyHost'
 foreach ($smoke in @('web-enter-report-smoke.js', 'web-enter-desktop-smoke.js', 'web-enter-mobile-smoke.js')) {
