@@ -116,6 +116,7 @@ foreach ($smoke in @(
     param($port)
     & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product WebSurvey -HttpsPort $port `
         -SurveyApiDirectory $SurveyApiDirectory
-    & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebSurvey -HttpsPort $port
+    & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebSurvey -HttpsPort $port `
+        -SurveyApiDirectory $SurveyApiDirectory
 }
 Write-Output 'CI validation passed for WebSurvey.'

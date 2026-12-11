@@ -115,6 +115,7 @@ foreach ($smoke in @('web-enter-report-smoke.js', 'web-enter-desktop-smoke.js', 
     & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product WebEnter -HttpsPort $port `
         -PublishedMvcDirectory $publishedWebEnter -PublishedWcfDirectory $publishedWebEnterWcf `
         -SurveyApiDirectory $SurveyApiDirectory
-    & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebEnter -HttpsPort $port
+    & (Join-Path $eng 'tests\Test-WebHostedDatabaseCleanup.ps1') -Product WebEnter -HttpsPort $port `
+        -SurveyApiDirectory $SurveyApiDirectory
 }
 Write-Output 'CI validation passed for WebEnter.'

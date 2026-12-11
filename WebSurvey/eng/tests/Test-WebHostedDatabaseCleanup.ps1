@@ -5,13 +5,16 @@ param(
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44300
+    [int]$HttpsPort = 44300,
+    [string]$SurveyApiDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Run this test with Windows PowerShell.' }
 $eng = Split-Path $PSScriptRoot -Parent
 $workspace = Split-Path $eng -Parent
+$root = Split-Path $workspace -Parent
+if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 $localDb = Get-Command SqlLocalDB.exe -ErrorAction Stop
 $expected = 'Synthetic failure after dropping the test database.'
 
@@ -57,7 +60,8 @@ function Test-CleanupAfterDatabaseError {
         if ($Product -eq 'SurveyApi') {
             & (Join-Path $eng 'Invoke-SurveyApiValidation.ps1') -SkipBuild -HttpsPort $HttpsPort
         } else {
-            & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $HttpsPort
+            & (Join-Path $eng 'Invoke-WebHostedWcfProbe.ps1') -Product $Product -HttpsPort $HttpsPort `
+                -SurveyApiDirectory $SurveyApiDirectory
         }
     }
     catch { $failure = $_ }
