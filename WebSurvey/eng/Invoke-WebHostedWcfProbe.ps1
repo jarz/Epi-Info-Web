@@ -782,6 +782,14 @@ SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName IN ('Synthetic publishe
         $connection = New-Object System.Data.SqlClient.SqlConnection $ado
         try {
             $connection.Open()
+            $foreignOrganizationKey = [guid]::NewGuid()
+            $foreignOrganizationCommand = $connection.CreateCommand()
+            $foreignOrganizationCommand.CommandText = @'
+INSERT dbo.Organization (OrganizationKey, Organization, IsEnabled, IsHostOrganization)
+VALUES (@key, 'Synthetic other organization', 1, 0);
+'@
+            [void]$foreignOrganizationCommand.Parameters.AddWithValue('@key', $crypto::Encrypt($foreignOrganizationKey.ToString(), $keys))
+            if ($foreignOrganizationCommand.ExecuteNonQuery() -ne 1) { throw 'Could not insert the other synthetic organization.' }
             $command = $connection.CreateCommand()
             $command.CommandText = @'
 SELECT CONVERT(nvarchar(max), (
@@ -792,7 +800,7 @@ SELECT CONVERT(nvarchar(max), (
     SELECT * FROM dbo.SurveyResponse
     WHERE SurveyId = @surveyId OR ResponseId = @responseId
     ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-));
+)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
 '@
             [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
             [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
@@ -802,7 +810,7 @@ SELECT CONVERT(nvarchar(max), (
                     if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
                         throw 'Could not snapshot the published survey and response.'
                     }
-                    return [pscustomobject]@{ Survey = $reader.GetString(0); Responses = $reader.GetString(1) }
+                    return [pscustomobject]@{ Survey = $reader.GetString(0); Responses = $reader.GetString(1); SurveyCount = $reader.GetInt32(2) }
                 }
                 finally { $reader.Dispose() }
             }
@@ -814,9 +822,22 @@ SELECT CONVERT(nvarchar(max), (
                 -not [string]::Equals($before.Responses, $after.Responses, [StringComparison]::Ordinal)) {
                 throw 'Rejected republish changed the survey or its responses.'
             }
+            $foreignArguments = @($clientArguments)
+            $foreignArguments[4] = $foreignOrganizationKey.ToString('D')
+            foreach ($mode in @('foreign-republish', 'foreign-related-republish')) {
+                & $client @foreignArguments $publishedId.ToString('D') $mode
+                $foreignExitCode = $LASTEXITCODE
+                $afterForeign = & $readSnapshot
+                if (-not [string]::Equals($before.Survey, $afterForeign.Survey, [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($before.Responses, $afterForeign.Responses, [StringComparison]::Ordinal) -or
+                    $before.SurveyCount -ne $afterForeign.SurveyCount) {
+                    throw "Republish ($mode) by the other organization changed survey data."
+                }
+                if ($foreignExitCode -ne 0) { throw "Web Survey WCF $mode probe failed ($foreignExitCode)." }
+            }
         }
         finally { $connection.Dispose() }
-        Write-Output 'PASS: rejected republish left every survey and response column unchanged'
+        Write-Output 'PASS: rejected unknown- and cross-organization republishing left the survey and responses unchanged'
     }
 
     foreach ($mode in @(@('mvc', 'external'), @('integrated', 'integrated'))) {
@@ -1421,6 +1442,90 @@ WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
                 throw "Web Survey hosted manager report/export probe failed in $browserEngine ($managerBrowserExitCode)."
             }
         }
+
+        $combinedTemplate = $relatedTemplate.Clone()
+        $combinedProject = $combinedTemplate.SelectSingleNode('/Template/Project')
+        [void]$combinedProject.AppendChild($combinedTemplate.ImportNode($childView, $true))
+        $relatedRepublishTemplate = Join-Path $work 'related-republish.xml'
+        $combinedTemplate.Save($relatedRepublishTemplate)
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+UPDATE dbo.SurveyMetaData SET OrganizationId =
+    (SELECT OrganizationId FROM dbo.Organization WHERE Organization = 'Synthetic other organization')
+WHERE SurveyId = @childId;
+'@
+            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+            if ($command.ExecuteNonQuery() -lt 1) { throw 'Could not create the mixed-organization hierarchy fixture.' }
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyMetaData WHERE SurveyId IN (@parentId, @childId)
+    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyResponse WHERE SurveyId IN (@parentId, @childId)
+    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
+'@
+            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+            $snapshotCommand = $command
+            $readRelatedSnapshot = {
+                $reader = $command.ExecuteReader()
+                try {
+                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
+                        throw 'Could not snapshot the related surveys and responses.'
+                    }
+                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1); SurveyCount = $reader.GetInt32(2) }
+                }
+                finally { $reader.Dispose() }
+            }
+            $beforeRelated = & $readRelatedSnapshot
+            & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $relatedRepublishTemplate
+            $mixedExitCode = $LASTEXITCODE
+            $afterRelated = & $readRelatedSnapshot
+            if (-not [string]::Equals($beforeRelated.Surveys, $afterRelated.Surveys, [StringComparison]::Ordinal) -or
+                -not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
+                $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
+                throw 'Rejected mixed-organization republish changed the related surveys or responses.'
+            }
+            if ($mixedExitCode -ne 0) { throw "Mixed-organization republish probe failed ($mixedExitCode)." }
+
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+UPDATE dbo.SurveyMetaData SET OrganizationId =
+    (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @parentId)
+WHERE SurveyId = @childId;
+'@
+            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+            if ($command.ExecuteNonQuery() -lt 1) { throw 'Could not restore the related survey organization.' }
+            $command = $snapshotCommand
+            $beforeRelated = & $readRelatedSnapshot
+            & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $relatedRepublishTemplate
+            if ($LASTEXITCODE -ne 0) { throw "Same-organization related republish probe failed ($LASTEXITCODE)." }
+            $afterRelated = & $readRelatedSnapshot
+            if (-not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
+                $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
+                throw 'Same-organization related republish changed existing responses or the survey count.'
+            }
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT COUNT(*) FROM dbo.SurveyMetaData parent
+JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
+WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId
+  AND parent.SurveyName = 'Synthetic related republish'
+  AND parent.IntroductionText = 'Related republish verified'
+  AND child.IntroductionText = 'Related republish verified';
+'@
+            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+            if ([int]$command.ExecuteScalar() -ne 1) { throw 'Same-organization related republish did not preserve the survey hierarchy.' }
+        }
+        finally { $connection.Dispose() }
+        Write-Output 'PASS: mixed-organization hierarchy rejected unchanged; same-organization hierarchy republished'
     }
 
     if ($isEnter) {

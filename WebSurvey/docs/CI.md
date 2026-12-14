@@ -43,9 +43,13 @@ unknown organization. An independent LocalDB query checks the returned ID,
 persisted survey fields, organization and template, and verifies that the
 rejected request inserted nothing. The probe then seeds a synthetic response,
 republishes the survey, and checks that its ID and response XML/JSON survive
-while the survey metadata and template change. An invalid-organization
-republish is rejected; complete survey and response row snapshots are compared
-before and after the rejection.
+while the survey metadata and template change. Republish requests with an
+unknown key or another enabled organization's key are rejected, including a
+related-form payload; complete survey and response row snapshots are compared
+before and after rejection. A mixed-organization related hierarchy is also
+rejected unchanged. A same-organization related republish preserves its root and
+child IDs, relationship and existing response rows. These checks use synthetic
+data in disposable LocalDB and exercise ManagerService V1, not every deployment.
 
 The unit gate checks the exact parameterized test identities in
 [WebSurveyTestBaseline.json](../eng/WebSurveyTestBaseline.json), not only the

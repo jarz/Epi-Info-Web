@@ -60,17 +60,27 @@ namespace Epi.Web.BLL
 
         public SurveyRequestResultBO RePublishSurvey(SurveyInfoBO pRequestMessage)
         {
+            bool isRelatedForm = IsRelatedForm(pRequestMessage.XML);
+            string encryptedKey = Epi.Web.Common.Security.Cryptography.Encrypt(pRequestMessage.OrganizationKey.ToString());
+            var organizations = OrganizationDao.GetOrganizationInfoByOrgKey(encryptedKey);
+            var surveys = organizations.Count == 0
+                ? new List<SurveyInfoBO>()
+                : SurveyInfoDao.GetSurveyInfoByOrgKey(pRequestMessage.SurveyId, encryptedKey);
+            if (surveys.Count != 1)
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Organization Key is invalid." };
+            }
 
-            SurveyRequestResultBO result = new SurveyRequestResultBO();
-            if (IsRelatedForm(pRequestMessage.XML))
+            if (isRelatedForm)
             {
-                result = RePublishRelatedFormSurvey(pRequestMessage);
+                var hierarchy = GetFormsHierarchyIdsByRootId(pRequestMessage.SurveyId);
+                if (hierarchy.Count == 0 || hierarchy.Any(survey => survey.OrganizationId != surveys[0].OrganizationId))
+                {
+                    return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Organization Key is invalid." };
+                }
+                return RePublishRelatedFormSurvey(pRequestMessage, hierarchy);
             }
-            else
-            {
-                result = RePublish(pRequestMessage);
-            }
-            return result;
+            return RePublish(pRequestMessage);
         }
         private SurveyRequestResultBO Publish(SurveyInfoBO pRequestMessage)
         {
@@ -581,13 +591,12 @@ namespace Epi.Web.BLL
 
         //    return result;
         //    }
-        private SurveyRequestResultBO RePublishRelatedFormSurvey(SurveyInfoBO pRequestMessage)
+        private SurveyRequestResultBO RePublishRelatedFormSurvey(SurveyInfoBO pRequestMessage, List<SurveyInfoBO> FormsHierarchyIds)
         {
             SurveyRequestResultBO SurveyRequestResultBO = new Web.Common.BusinessObject.SurveyRequestResultBO();
             Dictionary<int, int> ViewIds = new Dictionary<int, int>();
             Dictionary<int, string> SurveyIds = new Dictionary<int, string>();
             string _Xml = pRequestMessage.XML;
-            List<SurveyInfoBO> FormsHierarchyIds = this.GetFormsHierarchyIdsByRootId(pRequestMessage.SurveyId.ToString());
             // 1- breck down the xml to n views
             List<string> XmlList = new List<string>();
             XmlList = XmlChunking(pRequestMessage.XML);
