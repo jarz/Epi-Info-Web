@@ -670,8 +670,115 @@ public static class $pinName {
     if (-not $isEnter) {
         $clientArguments += @($organizationKey, $publisherKey, $testAdminKey.ToString())
     }
-    & $client @clientArguments
-    if ($LASTEXITCODE -ne 0) { throw "$Product WCF client probe failed ($LASTEXITCODE)." }
+    $clientOutput = @(& $client @clientArguments)
+    $clientExitCode = $LASTEXITCODE
+    $clientOutput | ForEach-Object { Write-Output $_ }
+    if ($clientExitCode -ne 0) { throw "$Product WCF client probe failed ($clientExitCode)." }
+    if (-not $isEnter) {
+        $publishMatches = @($clientOutput | Where-Object { $_ -match '^PUBLISHED_SURVEY_ID=[0-9a-fA-F-]{36}$' })
+        if ($publishMatches.Count -ne 1) { throw 'WCF client did not report exactly one published survey ID.' }
+        $publishedId = [guid]($publishMatches[0].Substring('PUBLISHED_SURVEY_ID='.Length))
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyMetaData s
+INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
+WHERE s.SurveyId = @publishedId
+  AND s.SurveyName = 'Synthetic published survey'
+  AND s.SurveyNumber = 'synthetic-publish'
+  AND s.SurveyTypeId = 1
+  AND s.UserPublishKey = @publisherKey
+  AND s.OrganizationName = 'Synthetic organization'
+  AND s.DepartmentName = 'Synthetic department'
+  AND s.IntroductionText = 'Synthetic introduction'
+  AND s.ExitText = 'Synthetic exit'
+  AND s.StartDate = '2026-01-02T00:00:00'
+  AND s.ClosingDate = '2027-01-02T00:00:00'
+  AND s.IsDraftMode = 1
+  AND s.ViewId = 71
+  AND s.IsSQLProject = 0
+  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71" and @Name="PublishProbe"]/Page[@PageId="1"]/Field[@Name="PublishQuestion" and @FieldTypeId="1"]') = 1;
+SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName = 'Synthetic rejected survey';
+SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName = 'Synthetic published survey';
+'@
+            [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
+            [void]$command.Parameters.AddWithValue('@publishedId', $publishedId)
+            [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
+            $reader = $command.ExecuteReader()
+            try {
+                if (-not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
+                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 0 -or
+                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1) {
+                    throw 'Published survey persistence or invalid-organization rejection did not match the synthetic fixture.'
+                }
+            }
+            finally { $reader.Dispose() }
+        }
+        finally { $connection.Dispose() }
+        Write-Output 'PASS: published survey fields and organization persisted exactly once; rejected survey was not inserted'
+
+        $publishedResponseId = [guid]::NewGuid()
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+INSERT dbo.SurveyResponse (ResponseId, SurveyId, DateUpdated, StatusId, ResponseXML, ResponseJson,
+    DateCreated, IsDraftMode, RecordSourceId)
+VALUES (@responseId, @surveyId, '2026-01-03T00:00:00', 1,
+    '<SurveyResponse><Page><PublishQuestion>Original synthetic answer</PublishQuestion></Page></SurveyResponse>',
+    '{"PublishQuestion":"Original synthetic answer"}', '2026-01-03T00:00:00', 1, 4);
+'@
+            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
+            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+            if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not insert the synthetic response for republishing.' }
+        }
+        finally { $connection.Dispose() }
+
+        & $client @clientArguments $publishedId.ToString('D')
+        if ($LASTEXITCODE -ne 0) { throw "Web Survey WCF republish probe failed ($LASTEXITCODE)." }
+
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyMetaData s
+INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
+WHERE s.SurveyId = @surveyId AND s.SurveyName = 'Synthetic republished survey'
+  AND s.IntroductionText = 'Updated synthetic introduction'
+  AND s.UserPublishKey = @publisherKey AND s.ViewId = 71
+  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="PublishQuestion"]') = 1
+  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="NewQuestion"]') = 1;
+SELECT COUNT(*) FROM dbo.SurveyResponse
+WHERE ResponseId = @responseId AND SurveyId = @surveyId AND StatusId = 1 AND IsDraftMode = 1
+  AND ResponseXML.exist('/SurveyResponse/Page/PublishQuestion[text()="Original synthetic answer"]') = 1
+  AND ResponseJson = '{"PublishQuestion":"Original synthetic answer"}';
+SELECT COUNT(*) FROM dbo.SurveyResponse WHERE SurveyId = @surveyId;
+SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName IN ('Synthetic published survey', 'Synthetic republished survey');
+'@
+            [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
+            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
+            [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
+            $reader = $command.ExecuteReader()
+            try {
+                if (-not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
+                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
+                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
+                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1) {
+                    throw 'Republished survey or existing synthetic response did not match the expected persisted state.'
+                }
+            }
+            finally { $reader.Dispose() }
+        }
+        finally { $connection.Dispose() }
+        Write-Output 'PASS: republishing updated the original survey and preserved the existing response XML and JSON'
+    }
 
     foreach ($mode in @(@('mvc', 'external'), @('integrated', 'integrated'))) {
         $mvcRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/$($mode[0])/SyntheticWcfProbe/Check?surveyId=$surveyId&responseId=$responseId")

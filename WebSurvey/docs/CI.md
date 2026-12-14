@@ -38,6 +38,12 @@ also verify `GetSurveyInfo` and `GetSurveyAnswer` on V1-V4, V1
 `GetOrganizationInfo`, V2/V3 `GetSurveyControlList`, and V4 organization
 validation and survey listing
 against the seeded organization, question and survey.
+ManagerService V1 also publishes a synthetic single-view survey and rejects an
+unknown organization. An independent LocalDB query checks the returned ID,
+persisted survey fields, organization and template, and verifies that the
+rejected request inserted nothing. The probe then seeds a synthetic response,
+republishes the survey, and checks that its ID and response XML/JSON survive
+while the survey metadata and template change.
 
 The unit gate checks the exact parameterized test identities in
 [WebSurveyTestBaseline.json](../eng/WebSurveyTestBaseline.json), not only the

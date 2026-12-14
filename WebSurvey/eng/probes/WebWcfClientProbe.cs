@@ -29,9 +29,9 @@ internal static class WebWcfClientProbe
             return 1;
         }
 #else
-        if (args.Length != 7 || !int.TryParse(args[3], out port))
+        if ((args.Length != 7 && args.Length != 8) || !int.TryParse(args[3], out port))
         {
-            Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, and admin key.");
+            Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, admin key, and optional published survey ID.");
             return 1;
         }
 #endif
@@ -55,6 +55,13 @@ internal static class WebWcfClientProbe
 
         try
         {
+#if !WEB_ENTER
+            if (args.Length == 8)
+            {
+                VerifyRepublishSurvey(port, key, args[4], args[5], args[7]);
+                return 0;
+            }
+#endif
             var client = new AuthenticatedClient("SyntheticDataService", key);
             try
             {
@@ -114,6 +121,7 @@ internal static class WebWcfClientProbe
             VerifySurveyControls<IManagerServiceV2>("SurveyManagerServicev2.svc", port, key, args[0]);
             VerifySurveyControls<IManagerServiceV3>("SurveyManagerServiceV3.svc", port, key, args[0]);
             VerifyV4OrganizationOperations(port, key, args[0], args[4]);
+            VerifyPublishSurvey(port, key, args[4], args[5]);
 #endif
             return 0;
         }
@@ -125,6 +133,83 @@ internal static class WebWcfClientProbe
     }
 
 #if !WEB_ENTER
+    private static void VerifyPublishSurvey(int port, string sharedKey, string organizationKey, string publisherKey)
+    {
+        var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
+        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/SurveyManagerService.svc");
+        var request = CreatePublishRequest(organizationKey, publisherKey);
+        request.SurveyInfo.SurveyName = "Synthetic rejected survey";
+        request.SurveyInfo.OrganizationKey = Guid.NewGuid();
+        PublishResponse rejected = InvokeManager<IManagerService, PublishResponse>(
+            binding, endpoint, sharedKey, service => service.PublishSurvey(request));
+        if (rejected == null || rejected.PublishInfo == null || rejected.PublishInfo.IsPulished ||
+            rejected.PublishInfo.StatusText != "Organization Key is invalid.")
+            throw new InvalidOperationException("Publishing with an unknown organization did not return the expected rejection.");
+
+        request.SurveyInfo.SurveyName = "Synthetic published survey";
+        request.SurveyInfo.OrganizationKey = Guid.Parse(organizationKey);
+        PublishResponse published = InvokeManager<IManagerService, PublishResponse>(
+            binding, endpoint, sharedKey, service => service.PublishSurvey(request));
+        string publishedId;
+        Guid surveyId;
+        if (published == null || published.PublishInfo == null || !published.PublishInfo.IsPulished ||
+            published.PublishInfo.ViewIdAndFormIdList == null ||
+            published.PublishInfo.ViewIdAndFormIdList.Count != 1 ||
+            !published.PublishInfo.ViewIdAndFormIdList.TryGetValue(71, out publishedId) ||
+            !Guid.TryParse(publishedId, out surveyId) || surveyId == Guid.Empty ||
+            string.IsNullOrEmpty(published.PublishInfo.URL) ||
+            !published.PublishInfo.URL.EndsWith(publishedId, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Publishing did not return a valid survey ID and URL.");
+
+        Console.WriteLine("PASS: hosted ManagerService V1 publishes a synthetic survey and rejects an unknown organization");
+        Console.WriteLine("PUBLISHED_SURVEY_ID=" + surveyId.ToString("D"));
+    }
+
+    private static PublishRequest CreatePublishRequest(string organizationKey, string publisherKey)
+    {
+        var request = new PublishRequest();
+        request.SurveyInfo.SurveyName = "Synthetic published survey";
+        request.SurveyInfo.SurveyNumber = "synthetic-publish";
+        request.SurveyInfo.SurveyType = 1;
+        request.SurveyInfo.OrganizationName = "Synthetic organization";
+        request.SurveyInfo.DepartmentName = "Synthetic department";
+        request.SurveyInfo.IntroductionText = "Synthetic introduction";
+        request.SurveyInfo.ExitText = "Synthetic exit";
+        request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"PublishProbe\"><Page PageId=\"1\"><Field Name=\"PublishQuestion\" FieldTypeId=\"1\" PageId=\"1\" /></Page></View></Project></Template>";
+        request.SurveyInfo.OrganizationKey = Guid.Parse(organizationKey);
+        request.SurveyInfo.UserPublishKey = Guid.Parse(publisherKey);
+        request.SurveyInfo.StartDate = new DateTime(2026, 1, 2);
+        request.SurveyInfo.ClosingDate = new DateTime(2027, 1, 2);
+        request.SurveyInfo.IsDraftMode = true;
+        request.SurveyInfo.ViewId = 71;
+        return request;
+    }
+
+    private static void VerifyRepublishSurvey(
+        int port, string sharedKey, string organizationKey, string publisherKey, string publishedId)
+    {
+        var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
+        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/SurveyManagerService.svc");
+        var request = CreatePublishRequest(organizationKey, publisherKey);
+        request.SurveyInfo.SurveyId = publishedId;
+        request.SurveyInfo.SurveyName = "Synthetic republished survey";
+        request.SurveyInfo.IntroductionText = "Updated synthetic introduction";
+        request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"PublishProbe\"><Page PageId=\"1\"><Field Name=\"PublishQuestion\" FieldTypeId=\"1\" PageId=\"1\" /><Field Name=\"NewQuestion\" FieldTypeId=\"1\" PageId=\"1\" /></Page></View></Project></Template>";
+        PublishResponse result = InvokeManager<IManagerService, PublishResponse>(
+            binding, endpoint, sharedKey, service => service.RePublishSurvey(request));
+        string returnedId;
+        Guid returnedGuid;
+        if (result == null || result.PublishInfo == null || !result.PublishInfo.IsPulished ||
+            result.PublishInfo.ViewIdAndFormIdList == null ||
+            result.PublishInfo.ViewIdAndFormIdList.Count != 1 ||
+            !result.PublishInfo.ViewIdAndFormIdList.TryGetValue(71, out returnedId) ||
+            !Guid.TryParse(returnedId, out returnedGuid) || returnedGuid != Guid.Parse(publishedId) ||
+            string.IsNullOrEmpty(result.PublishInfo.URL) ||
+            !result.PublishInfo.URL.EndsWith(returnedId, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Republishing did not return the original survey ID and URL.");
+        Console.WriteLine("PASS: hosted ManagerService V1 republishes the original survey ID");
+    }
+
     private static void VerifyDataServiceSurveyAnswer(
         AuthenticatedClient client,
         string responseId,
