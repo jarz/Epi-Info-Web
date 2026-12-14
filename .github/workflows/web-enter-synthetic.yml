@@ -5,12 +5,20 @@ on:
     paths:
       - 'WebEnter/**'
       - 'Shared/**'
+      - 'Database/**'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - 'eng/Export-DatabaseSchema.ps1'
       - 'eng/regression-baselines.json'
       - '.github/workflows/web-enter-synthetic.yml'
   pull_request:
     paths:
       - 'WebEnter/**'
       - 'Shared/**'
+      - 'Database/**'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - 'eng/Export-DatabaseSchema.ps1'
       - 'eng/regression-baselines.json'
       - '.github/workflows/web-enter-synthetic.yml'
   workflow_dispatch:
@@ -36,14 +44,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
           $payloads = @($files | Where-Object { $_ -match '(^|/)(packages|node_modules|bin|obj)/|(^|/)\.nuget/NuGet\.(exe|targets)$' })
           if ($payloads.Count) { throw "Restore and generated build payloads must not be committed: $($payloads -join ', ')" }
-      - name: Check out the database schema
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: jarz/Epi-Info-Database-Web
-          ref: fe5c2de9b7aec7d63b353d8aafa10af2330f627c
-          path: Epi-Info-Database-Web
-          persist-credentials: false
-          clean: false
+      - name: Export pinned database schema
+        shell: powershell
+        run: |
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Export-DatabaseSchema.ps1 -SourceRevision fe5c2de9b7aec7d63b353d8aafa10af2330f627c -Destination $databaseDirectory
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +74,10 @@ jobs:
       - name: Build and run synthetic validation
         shell: powershell
         working-directory: WebEnter
-        run: .\eng\Invoke-WebEnterCiValidation.ps1 -SurveyApiDirectory (Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI')
+        run: |
+          $surveyApiDirectory = Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI'
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Invoke-WebEnterCiValidation.ps1 -SurveyApiDirectory $surveyApiDirectory -DatabaseDirectory $databaseDirectory
       - name: Upload package baseline comparison
         if: always()
         uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4.4.0

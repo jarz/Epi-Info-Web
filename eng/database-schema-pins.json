@@ -1,0 +1,26 @@
+{
+  "sourceRepository": "https://github.com/jarz/Epi-Info-Database-Web",
+  "pins": [
+    {
+      "consumer": "Web Enter synthetic and exhaustive",
+      "sourceRevision": "fe5c2de9b7aec7d63b353d8aafa10af2330f627c",
+      "importedRevision": "6334a79e9ee21e9a349e268cdafdbc7e66db69ce",
+      "sourceTree": "c27175f6d05201704374b35b5e2630bd52d49a91",
+      "sqlProjectTree": "b9f9b94cf31f4c51112fc97a65925cb2d6593e41"
+    },
+    {
+      "consumer": "Web Survey synthetic",
+      "sourceRevision": "4426e53db35961ac79fdae23b7c94a44ea043951",
+      "importedRevision": "9291d612fb12f120fb730ee28b853530fcb5f31c",
+      "sourceTree": "90d4f961ceace6d67f3d7646dfe6973ce790d8e0",
+      "sqlProjectTree": "b9f9b94cf31f4c51112fc97a65925cb2d6593e41"
+    },
+    {
+      "consumer": "Survey API synthetic",
+      "sourceRevision": "bdfe8ae2556ca03d07d896254aaf97410ddebf19",
+      "importedRevision": "05903ee6f9bf21b4dd25b46f7ecdb774e58f5eab",
+      "sourceTree": "d0e0d47b6e45f3b9d7512f8f1746453e476e3f8b",
+      "sqlProjectTree": "ffa3b9a77ea37c6010e98c77d06680d52a158e08"
+    }
+  ]
+}

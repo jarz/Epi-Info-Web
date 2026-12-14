@@ -29,13 +29,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check out the database schema
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: jarz/Epi-Info-Database-Web
-          ref: fe5c2de9b7aec7d63b353d8aafa10af2330f627c
-          path: Epi-Info-Database-Web
-          persist-credentials: false
+      - name: Export pinned database schema
+        shell: powershell
+        run: |
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Export-DatabaseSchema.ps1 -SourceRevision fe5c2de9b7aec7d63b353d8aafa10af2330f627c -Destination $databaseDirectory
 
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,7 +66,8 @@ jobs:
           $surveyApiDirectory = Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI'
           .\eng\Initialize-Build.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Build dependency initialization failed.' }
-          .\eng\Invoke-Build.ps1 -Repository @('SurveyApi', 'Database', 'WebEnter') -Configuration Release -Rebuild -Root $env:GITHUB_WORKSPACE -SurveyApiDirectory $surveyApiDirectory -OutputDirectory artifacts\build
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Invoke-Build.ps1 -Repository @('SurveyApi', 'Database', 'WebEnter') -Configuration Release -Rebuild -Root $env:GITHUB_WORKSPACE -SurveyApiDirectory $surveyApiDirectory -DatabaseDirectory $databaseDirectory -OutputDirectory artifacts\build
           if ($LASTEXITCODE -ne 0) { throw 'Dependency and current Web Enter build failed.' }
 
       - name: Run exhaustive baseline/current differential suite (${{ matrix.shard.name }})

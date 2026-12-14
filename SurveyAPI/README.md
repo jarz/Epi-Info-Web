@@ -103,7 +103,9 @@ notes. The workflow runs the portable modern tests; the separate real-IIS
 integration probe remains an opt-in local check.
 
 The [Survey API synthetic workflow](../.github/workflows/survey-api-synthetic.yml)
-runs on Survey API changes, pull requests, and manual dispatch. Its harness and
-synthetic probes remain under `SurveyAPI/` in the combined repository;
-Database-Web is checked out at a pinned revision as the schema input. It does
-not deploy or validate production hosting.
+runs on Survey API or Database changes, pull requests, and manual dispatch. Its
+harness and synthetic probes remain under `SurveyAPI/` in the combined
+repository; the workflow exports the original Survey API schema pin from the
+imported database history. See
+[`database-schema-pins.json`](../eng/database-schema-pins.json). It does not
+deploy or validate production hosting.

@@ -48,7 +48,7 @@ Record a row per case and matrix combination with:
 
 - Ledger ID, case ID, assigned reviewer and automation command or manual steps.
 - Accepted reference commit, candidate commit and any uncommitted-diff identifier;
-  pinned Database-Web/Survey API revisions and schema/configuration profile.
+  mapped Database/Survey API revisions and schema/configuration profile.
 - Fixture version, browser/OS/device, service mode, locale/viewport and role.
 - Precondition, action, expected UI/contract/data outcome, actual outcome and
   pass/fail/blocked result. Check durable data using a new session or independent

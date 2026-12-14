@@ -9,12 +9,14 @@ param(
     [string]$OutputDirectory,
     [switch]$SkipRestore,
     [switch]$Rebuild,
-    [string]$MSBuild
+    [string]$MSBuild,
+    [string]$DatabaseDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path $PSScriptRoot -Parent
 if (-not $PSBoundParameters.ContainsKey('Root')) { $Root = Split-Path $workspace -Parent }
+if ([string]::IsNullOrWhiteSpace($DatabaseDirectory)) { $DatabaseDirectory = Join-Path $Root 'Database' }
 if (-not $PSBoundParameters.ContainsKey('NuGet')) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Join-Path $workspace 'artifacts\build' }
 if ($PSBoundParameters.ContainsKey('MSBuild')) {
@@ -36,14 +38,18 @@ $solutions = @{
     WebEnter = 'WebEnter\Epi Info Web Enter.sln'
     SurveyApi = 'SurveyAPI\Epi.Web.SurveyAPI.sln'
     Cloud = 'Epi-Info-Cloud-Contact-Tracing\Cloud Enter\Epi Info Cloud Enter.sln'
-    Database = 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
+    Database = 'EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
 }
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $results = @()
 Write-Output 'Validation scope: restore and compilation only. Website-content packaging is disabled; deployment prerequisites are not validated.'
 foreach ($name in $Repository) {
-    $solution = Join-Path $Root $solutions[$name]
+    $solution = if ($name -eq 'Database') {
+        Join-Path $DatabaseDirectory $solutions[$name]
+    } else {
+        Join-Path $Root $solutions[$name]
+    }
     if (-not (Test-Path $solution)) { throw "Solution does not exist: $solution" }
     $started = Get-Date
     $restoreExit = $null
@@ -68,7 +74,7 @@ foreach ($name in $Repository) {
     $status = if ($buildExit -eq 0 -and ($null -eq $restoreExit -or $restoreExit -eq 0)) { 'Passed' } else { 'Failed' }
     $result = [pscustomobject]@{
         Repository = $name
-        Solution = $solutions[$name]
+        Solution = $solution
         Configuration = $Configuration
         ValidationScope = 'RestoreAndCompilationOnly'
         RestoreSkipped = [bool]$SkipRestore

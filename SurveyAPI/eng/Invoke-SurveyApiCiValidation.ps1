@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1024, 65535)]
-    [int]$HttpsPort = 44500
+    [int]$HttpsPort = 44500,
+    [string]$DatabaseDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +15,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or
 
 $surveyApi = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $surveyApi -Parent
+if ([string]::IsNullOrWhiteSpace($DatabaseDirectory)) { $DatabaseDirectory = Join-Path $root 'Database' }
 $artifacts = Join-Path $surveyApi 'artifacts'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Visual Studio Installer was not found.' }
@@ -31,7 +33,7 @@ $inputs = @(
     'C:\Program Files\IIS Express\iisexpress.exe',
     'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config',
     (Join-Path $surveyApi 'Epi.Web.SurveyAPI.sln'),
-    (Join-Path $root 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
+    (Join-Path $DatabaseDirectory 'EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
 )
 foreach ($path in $inputs) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required CI input not found: $path" }
@@ -82,7 +84,7 @@ Write-Output "Node.js $nodeVersion and Microsoft Edge are available."
 & (Join-Path $PSScriptRoot 'tests\Test-GitHubHostedWebValidation.ps1')
 $repositories = @('SurveyApi', 'Database')
 & (Join-Path $PSScriptRoot 'Invoke-Build.ps1') -Repository $repositories -Configuration Release -Rebuild `
-    -Root $root -OutputDirectory (Join-Path $artifacts 'build')
+    -Root $root -DatabaseDirectory $DatabaseDirectory -OutputDirectory (Join-Path $artifacts 'build')
 
 Push-Location (Join-Path $PSScriptRoot 'browser-tests')
 try {
