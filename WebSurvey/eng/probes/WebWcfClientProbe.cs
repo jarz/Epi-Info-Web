@@ -29,9 +29,10 @@ internal static class WebWcfClientProbe
             return 1;
         }
 #else
-        if ((args.Length != 7 && args.Length != 8) || !int.TryParse(args[3], out port))
+        if ((args.Length != 7 && args.Length != 8 &&
+             !(args.Length == 9 && args[8] == "reject-republish")) || !int.TryParse(args[3], out port))
         {
-            Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, admin key, and optional published survey ID.");
+            Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, admin key, and optional published survey ID and reject-republish mode.");
             return 1;
         }
 #endif
@@ -56,9 +57,9 @@ internal static class WebWcfClientProbe
         try
         {
 #if !WEB_ENTER
-            if (args.Length == 8)
+            if (args.Length >= 8)
             {
-                VerifyRepublishSurvey(port, key, args[4], args[5], args[7]);
+                VerifyRepublishSurvey(port, key, args[4], args[5], args[7], args.Length == 9);
                 return 0;
             }
 #endif
@@ -186,7 +187,8 @@ internal static class WebWcfClientProbe
     }
 
     private static void VerifyRepublishSurvey(
-        int port, string sharedKey, string organizationKey, string publisherKey, string publishedId)
+        int port, string sharedKey, string organizationKey, string publisherKey, string publishedId,
+        bool rejectInvalidOrganization)
     {
         var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
         var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/SurveyManagerService.svc");
@@ -195,8 +197,23 @@ internal static class WebWcfClientProbe
         request.SurveyInfo.SurveyName = "Synthetic republished survey";
         request.SurveyInfo.IntroductionText = "Updated synthetic introduction";
         request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"PublishProbe\"><Page PageId=\"1\"><Field Name=\"PublishQuestion\" FieldTypeId=\"1\" PageId=\"1\" /><Field Name=\"NewQuestion\" FieldTypeId=\"1\" PageId=\"1\" /></Page></View></Project></Template>";
+        if (rejectInvalidOrganization)
+        {
+            request.SurveyInfo.OrganizationKey = Guid.NewGuid();
+            request.SurveyInfo.SurveyName = "Synthetic rejected republish";
+            request.SurveyInfo.IntroductionText = "Rejected introduction";
+            request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"RejectedChange\"><Page PageId=\"1\" /></View></Project></Template>";
+        }
         PublishResponse result = InvokeManager<IManagerService, PublishResponse>(
             binding, endpoint, sharedKey, service => service.RePublishSurvey(request));
+        if (rejectInvalidOrganization)
+        {
+            if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
+                result.PublishInfo.StatusText != "Organization Key is invalid.")
+                throw new InvalidOperationException("Republishing with an unknown organization did not return the expected rejection.");
+            Console.WriteLine("PASS: hosted ManagerService V1 rejects republishing with an unknown organization");
+            return;
+        }
         string returnedId;
         Guid returnedGuid;
         if (result == null || result.PublishInfo == null || !result.PublishInfo.IsPulished ||

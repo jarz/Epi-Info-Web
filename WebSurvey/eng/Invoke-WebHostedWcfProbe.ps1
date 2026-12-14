@@ -778,6 +778,45 @@ SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName IN ('Synthetic publishe
         }
         finally { $connection.Dispose() }
         Write-Output 'PASS: republishing updated the original survey and preserved the existing response XML and JSON'
+
+        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+        try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+SELECT CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyMetaData
+    WHERE SurveyId = @surveyId OR SurveyName = 'Synthetic rejected republish'
+    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyResponse
+    WHERE SurveyId = @surveyId OR ResponseId = @responseId
+    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
+));
+'@
+            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
+            $readSnapshot = {
+                $reader = $command.ExecuteReader()
+                try {
+                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
+                        throw 'Could not snapshot the published survey and response.'
+                    }
+                    return [pscustomobject]@{ Survey = $reader.GetString(0); Responses = $reader.GetString(1) }
+                }
+                finally { $reader.Dispose() }
+            }
+            $before = & $readSnapshot
+            & $client @clientArguments $publishedId.ToString('D') 'reject-republish'
+            if ($LASTEXITCODE -ne 0) { throw "Web Survey WCF rejected-republish probe failed ($LASTEXITCODE)." }
+            $after = & $readSnapshot
+            if (-not [string]::Equals($before.Survey, $after.Survey, [StringComparison]::Ordinal) -or
+                -not [string]::Equals($before.Responses, $after.Responses, [StringComparison]::Ordinal)) {
+                throw 'Rejected republish changed the survey or its responses.'
+            }
+        }
+        finally { $connection.Dispose() }
+        Write-Output 'PASS: rejected republish left every survey and response column unchanged'
     }
 
     foreach ($mode in @(@('mvc', 'external'), @('integrated', 'integrated'))) {

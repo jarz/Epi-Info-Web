@@ -43,7 +43,9 @@ unknown organization. An independent LocalDB query checks the returned ID,
 persisted survey fields, organization and template, and verifies that the
 rejected request inserted nothing. The probe then seeds a synthetic response,
 republishes the survey, and checks that its ID and response XML/JSON survive
-while the survey metadata and template change.
+while the survey metadata and template change. An invalid-organization
+republish is rejected; complete survey and response row snapshots are compared
+before and after the rejection.
 
 The unit gate checks the exact parameterized test identities in
 [WebSurveyTestBaseline.json](../eng/WebSurveyTestBaseline.json), not only the
