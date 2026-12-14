@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)LegacyFrameworkReferenceVersion.props" Condition="'$(LegacyFrameworkReferenceVersion)' == ''" />
+  <PropertyGroup>
+    <_LegacyPackageRoot>$(MSBuildThisFileDirectory)..\artifacts\scratch\framework-packages\</_LegacyPackageRoot>
+  </PropertyGroup>
+  <Import Project="$(_LegacyPackageRoot)microsoft.netframework.referenceassemblies.net452\$(LegacyFrameworkReferenceVersion)\build\Microsoft.NETFramework.ReferenceAssemblies.net452.targets" />
+</Project>
