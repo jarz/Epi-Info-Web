@@ -5,11 +5,19 @@ on:
     paths:
       - 'WebSurvey/**'
       - 'Shared/**'
+      - 'Database/**'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - 'eng/Export-DatabaseSchema.ps1'
       - '.github/workflows/web-survey-synthetic.yml'
   pull_request:
     paths:
       - 'WebSurvey/**'
       - 'Shared/**'
+      - 'Database/**'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - 'eng/Export-DatabaseSchema.ps1'
       - '.github/workflows/web-survey-synthetic.yml'
   workflow_dispatch:
 
@@ -24,6 +32,7 @@ jobs:
       - name: Check out the combined repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Reject committed package and build caches
         shell: powershell
@@ -33,14 +42,11 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not enumerate tracked files.' }
           $payloads = @($files | Where-Object { $_ -match '(^|/)(packages|node_modules|bin|obj)/|(^|/)\.nuget/NuGet\.(exe|targets)$' })
           if ($payloads.Count) { throw "Restore and generated build payloads must not be committed: $($payloads -join ', ')" }
-      - name: Check out the database schema
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: jarz/Epi-Info-Database-Web
-          ref: 4426e53db35961ac79fdae23b7c94a44ea043951
-          path: Epi-Info-Database-Web
-          persist-credentials: false
-          clean: false
+      - name: Export pinned database schema
+        shell: powershell
+        run: |
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Export-DatabaseSchema.ps1 -SourceRevision 4426e53db35961ac79fdae23b7c94a44ea043951 -Destination $databaseDirectory
       - name: Check out the Survey API fixture dependency
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,4 +72,7 @@ jobs:
       - name: Build and run synthetic validation
         shell: powershell
         working-directory: WebSurvey
-        run: .\eng\Invoke-WebSurveyCiValidation.ps1 -SurveyApiDirectory (Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI')
+        run: |
+          $surveyApiDirectory = Join-Path $env:GITHUB_WORKSPACE 'API\SurveyAPI'
+          $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
+          .\eng\Invoke-WebSurveyCiValidation.ps1 -SurveyApiDirectory $surveyApiDirectory -DatabaseDirectory $databaseDirectory

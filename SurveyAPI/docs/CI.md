@@ -4,8 +4,9 @@ The [synthetic web workflow](../../.github/workflows/survey-api-synthetic.yml)
 runs on Survey API changes, pull requests, and manual dispatch. The workflow
 lives at the combined repository root; the Survey API build runner, test
 baseline, browser smoke, and synthetic hosted probes remain under `SurveyAPI/`.
-It does not check out or pin Epi-Info-Workspace. Database-Web is checked out at
-a pinned revision as the schema input.
+It does not check out or pin Epi-Info-Workspace. The historical Survey API
+schema pin is exported from the imported Database history using the explicit
+mapping in `eng\database-schema-pins.json`.
 
 ## Hosted validation
 
@@ -13,7 +14,8 @@ The workflow uses `windows-2022`, Visual Studio Build Tools with web and SQL
 workloads, IIS Express, SQL Server LocalDB, Microsoft Edge, Node.js 22.23.5,
 and .NET SDK 10.0.404. The guarded
 `eng\Invoke-SurveyApiCiValidation.ps1` runner validates its prerequisites,
-restores the legacy framework references, rebuilds Survey API and Database-Web
+restores the legacy framework references, rebuilds Survey API and its mapped
+Database schema
 in Release, runs the 15-test legacy NUnit baseline and Edge browser smoke, and
 executes the synthetic LocalDB, HTTPS/OAuth, hosted-path, and cleanup probes.
 The workflow also runs the locked portable security tests and modern pilot

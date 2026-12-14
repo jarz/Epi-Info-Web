@@ -2,7 +2,8 @@
 param(
     [ValidateRange(1024, 65535)]
     [int]$HttpsPort = 44500,
-    [string]$SurveyApiDirectory
+    [string]$SurveyApiDirectory,
+    [string]$DatabaseDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,7 @@ $eng = $PSScriptRoot
 $webEnter = Split-Path $eng -Parent
 $root = Split-Path $webEnter -Parent
 if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
+if ([string]::IsNullOrWhiteSpace($DatabaseDirectory)) { $DatabaseDirectory = Join-Path $root 'Database' }
 $artifacts = Join-Path $webEnter 'artifacts'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $testPlatform = & (Join-Path $eng 'Get-WebTestPlatform.ps1')
@@ -33,7 +35,7 @@ $requiredInputs = @(
     'C:\Program Files\IIS Express\config\templates\PersonalWebServer\applicationhost.config',
     (Join-Path $webEnter 'Epi Info Web Enter.sln'),
     (Join-Path $SurveyApiDirectory 'Epi.Web.SurveyAPI.sln'),
-    (Join-Path $root 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
+    (Join-Path $DatabaseDirectory 'EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln')
 )
 foreach ($path in $requiredInputs) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required CI input not found: $path" }
@@ -80,6 +82,7 @@ Write-Output "Node.js $nodeVersion and Microsoft Edge are available."
 & (Join-Path $eng 'Initialize-Build.ps1')
 & (Join-Path $eng 'Invoke-Build.ps1') -Repository @('SurveyApi', 'Database', 'WebEnter') `
     -Configuration Release -Rebuild -Root $root -SurveyApiDirectory $SurveyApiDirectory `
+    -DatabaseDirectory $DatabaseDirectory `
     -OutputDirectory (Join-Path $artifacts 'build')
 
 $browserTests = Join-Path $eng 'browser-tests'

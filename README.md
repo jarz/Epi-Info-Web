@@ -9,14 +9,19 @@ product-specific packages and Survey API dependencies remain separately pinned.
 - [Web Enter](WebEnter/README.md)
 - [Web Survey](WebSurvey/README.md)
 - [Survey API](SurveyAPI/README.md)
+- [Database schema](Database/README.md)
 - [Regression baseline provenance](eng/README-history-import.md)
 
-Each product's solution and build scripts live in its own directory. From a
-workspace containing this repository and Database-Web, use the Workspace build
-runner to select `WebEnter`, `WebSurvey`, or `SurveyApi`.
+Each product's solution and build scripts live in its own directory. The shared
+SQL project lives under `Database/` and retains its SQL Server 2012 (`Sql110`)
+target. The three product workflows export their original pinned schema states
+from the imported history; see
+[database schema pin provenance](eng/database-schema-pins.json). From a
+workspace containing this repository, use the Workspace build runner to select
+`WebEnter`, `WebSurvey`, `SurveyApi`, or `Database`.
 
-The original product histories were imported under their product directories.
-Credential-shaped database values in historical configuration files were
-replaced with `[REDACTED]`; the old checkouts were not modified. See the
-baseline provenance document before changing or regenerating the pinned
-comparisons.
+The original product histories were imported under their product directories,
+and Database-Web history was imported under `Database/`. Credential-shaped
+database values in historical product configuration files were replaced with
+`[REDACTED]`; the old checkouts were not modified. See the baseline provenance
+document before changing or regenerating the pinned comparisons.

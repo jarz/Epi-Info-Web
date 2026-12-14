@@ -1,0 +1,61 @@
+name: Database SQL build
+
+on:
+  push:
+    paths:
+      - 'Database/**'
+      - 'eng/Export-DatabaseSchema.ps1'
+      - 'eng/Test-DatabaseSchemaPins.ps1'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - '.github/workflows/database-build.yml'
+  pull_request:
+    paths:
+      - 'Database/**'
+      - 'eng/Export-DatabaseSchema.ps1'
+      - 'eng/Test-DatabaseSchemaPins.ps1'
+      - 'eng/database-history-import-map.txt'
+      - 'eng/database-schema-pins.json'
+      - '.github/workflows/database-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-validation:
+    name: Compile SQL database model
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+
+      - name: Build database schema and verify DACPAC
+        shell: pwsh
+        run: .\Database\eng\Invoke-DatabaseBuild.ps1
+
+      - name: Verify preserved database schema pins
+        shell: pwsh
+        run: .\eng\Test-DatabaseSchemaPins.ps1
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-local-build
+          path: |
+            Database/artifacts/build/Database-restore.log
+            Database/artifacts/build/Database-build.log
+            Database/artifacts/build/Database-console.log
+            Database/artifacts/build/Database-result.json
+          if-no-files-found: warn

@@ -10,13 +10,15 @@ param(
     [switch]$SkipRestore,
     [switch]$Rebuild,
     [string]$MSBuild,
-    [string]$SurveyApiDirectory
+    [string]$SurveyApiDirectory,
+    [string]$DatabaseDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path $PSScriptRoot -Parent
 if (-not $PSBoundParameters.ContainsKey('Root')) { $Root = Split-Path $workspace -Parent }
 if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $Root 'SurveyAPI' }
+if ([string]::IsNullOrWhiteSpace($DatabaseDirectory)) { $DatabaseDirectory = Join-Path $Root 'Database' }
 if (-not $PSBoundParameters.ContainsKey('NuGet')) { $NuGet = Join-Path $workspace 'scratch\nuget.exe' }
 if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) { $OutputDirectory = Join-Path $workspace 'artifacts\build' }
 if ($PSBoundParameters.ContainsKey('MSBuild')) {
@@ -37,7 +39,7 @@ $solutions = @{
     WebSurvey = 'WebSurvey\Epi Info Web Survey.sln'
     WebEnter = 'WebEnter\Epi Info Web Enter.sln'
     Cloud = 'Epi-Info-Cloud-Contact-Tracing\Cloud Enter\Epi Info Cloud Enter.sln'
-    Database = 'Epi-Info-Database-Web\EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
+    Database = 'EpiInfo.Database.EIWeb\EpiInfo.Database.EIWeb.sln'
 }
 
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
@@ -46,6 +48,8 @@ Write-Output 'Validation scope: restore and compilation only. Website-content pa
 foreach ($name in $Repository) {
     $solution = if ($name -eq 'SurveyApi') {
         Join-Path $SurveyApiDirectory 'Epi.Web.SurveyAPI.sln'
+    } elseif ($name -eq 'Database') {
+        Join-Path $DatabaseDirectory $solutions[$name]
     } else {
         Join-Path $Root $solutions[$name]
     }
@@ -73,7 +77,7 @@ foreach ($name in $Repository) {
     $status = if ($buildExit -eq 0 -and ($null -eq $restoreExit -or $restoreExit -eq 0)) { 'Passed' } else { 'Failed' }
     $result = [pscustomobject]@{
         Repository = $name
-        Solution = if ($name -eq 'SurveyApi') { $solution } else { $solutions[$name] }
+        Solution = $solution
         Configuration = $Configuration
         ValidationScope = 'RestoreAndCompilationOnly'
         RestoreSkipped = [bool]$SkipRestore

@@ -86,7 +86,7 @@ the [Workspace modernization notes](https://github.com/jarz/Epi-Info-Workspace/b
 
 The [CI build instructions](docs/CI.md) document the verified Windows build, local test commands, and hosted validation scope. Its build runner uses full-framework MSBuild and keeps compiled outputs separate from checked-in binaries. Compilation does not validate deployment or database connectivity.
 
-The [synthetic web workflow](../.github/workflows/web-survey-synthetic.yml) runs on pushes, pull requests, and manual dispatch using tooling maintained in the combined repository and pinned Database and Survey API revisions as cross-repository inputs. It exercises the unit baseline, offline browser smokes, and synthetic WCF/MVC wiring on a disposable Windows runner; it does not deploy or validate production hosting.
+The [synthetic web workflow](../.github/workflows/web-survey-synthetic.yml) runs on pushes, pull requests, and manual dispatch using tooling maintained in the combined repository. It exports Web Survey's mapped Database schema revision from the imported history and checks out the pinned Survey API fixture as a cross-repository input. It exercises the unit baseline, offline browser smokes, and synthetic WCF/MVC wiring on a disposable Windows runner; it does not deploy or validate production hosting.
 
 <H3>Building the Project</H3>
 

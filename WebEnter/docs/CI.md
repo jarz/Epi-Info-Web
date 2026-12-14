@@ -38,17 +38,18 @@ keeps read-only repository permissions.
 
 The hosted job uses `windows-2022` with Visual Studio Build Tools and its web
 and SQL database workloads, IIS Express, SQL Server LocalDB, Microsoft Edge,
-Node.js 22.23.5, and npm 10.9.9. It checks out Web Enter plus pinned
-Database-Web and Survey API revisions as schema and fixture inputs. Keep those
-cross-repository revisions in sync with compatible product changes. The hosted
-Report fixture requires the `SurveyReportsInfo` and `SurveyReports` tables in
-the pinned database model; local validation must use the same pinned inputs.
+Node.js 22.23.5, and npm 10.9.9. It exports Web Enter's mapped Database schema
+pin and checks out the pinned Survey API fixture. Keep those revisions in sync
+with compatible product changes. The hosted Report fixture requires the
+`SurveyReportsInfo` and `SurveyReports` tables in the pinned database model;
+local validation defaults to the current `Database/` project unless an explicit
+schema snapshot directory is supplied.
 
 ## Validation performed
 
 `eng\Invoke-WebEnterCiValidation.ps1` is guarded to run only in GitHub Actions
 on a hosted Windows runner. It restores the private legacy framework reference
-assemblies, rebuilds Survey API, Database-Web, and Web Enter in Release, runs
+assemblies, rebuilds Survey API, the mapped Database schema, and Web Enter in Release, runs
 the 168-test Web Enter unit baseline, and checks the published package and
 precompiled Razor views. It then runs offline Edge smokes against the published
 Report, desktop, and mobile layouts, followed by synthetic WCF/MVC validation

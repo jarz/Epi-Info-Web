@@ -93,7 +93,7 @@ $dacpacInfo = Get-Item -LiteralPath $dacpac
 if ($dacpacInfo.Length -le 0) { throw "Database build produced an empty DACPAC: $dacpac" }
 
 [pscustomobject]@{
-    Repository = 'Database-Web'
+    Repository = 'Database'
     Configuration = 'Release'
     ValidationScope = 'SqlProjectCompilationOnly'
     BuildExitCode = $buildExit

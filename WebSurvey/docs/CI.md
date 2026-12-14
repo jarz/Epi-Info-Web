@@ -11,15 +11,15 @@ probe tooling remains under `WebSurvey/`.
 
 The hosted job uses `windows-2022` with Visual Studio Build Tools and its web
 and SQL database workloads, IIS Express, SQL Server LocalDB, Microsoft Edge,
-Node.js 22.23.5, and npm 10.9.9. It checks out Web Survey plus pinned
-Database-Web and Survey API revisions as schema and fixture inputs. Keep those
-cross-repository revisions in sync with compatible product changes.
+Node.js 22.23.5, and npm 10.9.9. It exports Web Survey's mapped Database
+schema pin and checks out the pinned Survey API fixture as inputs. Keep those
+schema and fixture revisions in sync with compatible product changes.
 
 ## Validation performed
 
 `eng\Invoke-WebSurveyCiValidation.ps1` is guarded to run only in GitHub Actions
 on a hosted Windows runner. It restores the private legacy framework reference
-assemblies, rebuilds Survey API, Database-Web, and Web Survey in Release, runs
+assemblies, rebuilds Survey API, the mapped Database schema, and Web Survey in Release, runs
 the 195-test Web Survey unit baseline, and executes offline Edge desktop and
 mobile respondent-layout smokes, Survey Manager form/widget smoke, keyboard
 focus and dialog-dismissal checks, and C3/D3 rendering smoke. It then runs
