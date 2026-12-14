@@ -82,6 +82,9 @@ Write-Output "Node.js $nodeVersion and Microsoft Edge are available."
     -Configuration Release -Rebuild -Root $root -SurveyApiDirectory $SurveyApiDirectory `
     -OutputDirectory (Join-Path $artifacts 'build')
 
+& (Join-Path $root 'Shared\Epi.Web.CheckCodeEngine\tests\Invoke-Characterization.ps1') `
+    -Product WebEnter -BinaryDirectory (Join-Path $artifacts 'bin\WebEnter\Release')
+
 $browserTests = Join-Path $eng 'browser-tests'
 Push-Location $browserTests
 try {
@@ -94,6 +97,9 @@ try {
     if ($npmExitCode -ne 0) { throw "Browser dependency installation failed ($npmExitCode)." }
 }
 finally { Pop-Location }
+
+& $node.Source (Join-Path $root 'Shared\Epi.Web.CheckCodeEngine\tests\browser-characterization.cjs') WebEnter
+if ($LASTEXITCODE -ne 0) { throw "Web Enter CheckCode browser characterization failed ($LASTEXITCODE)." }
 
 & (Join-Path $eng 'Invoke-WebEnterTestBaseline.ps1') -Root $root `
     -WebEnterDirectory $webEnter -ArtifactsDirectory $artifacts
