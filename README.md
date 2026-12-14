@@ -14,8 +14,8 @@ product-specific packages and Survey API dependencies remain separately pinned.
 
 Each product's solution and build scripts live in its own directory. The shared
 SQL project lives under `Database/` and retains its SQL Server 2012 (`Sql110`)
-target. The three product workflows export their original pinned schema states
-from the imported history; see
+target. The product workflows export their pinned schema states from the
+imported history; Survey API and Web Survey use the same schema revision. See
 [database schema pin provenance](eng/database-schema-pins.json). From a
 workspace containing this repository, use the Workspace build runner to select
 `WebEnter`, `WebSurvey`, `SurveyApi`, or `Database`.

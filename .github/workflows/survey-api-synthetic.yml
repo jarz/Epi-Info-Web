@@ -44,7 +44,7 @@ jobs:
         shell: powershell
         run: |
           $databaseDirectory = Join-Path $env:RUNNER_TEMP 'DatabaseSchema'
-          .\eng\Export-DatabaseSchema.ps1 -SourceRevision bdfe8ae2556ca03d07d896254aaf97410ddebf19 -Destination $databaseDirectory
+          .\eng\Export-DatabaseSchema.ps1 -SourceRevision 4426e53db35961ac79fdae23b7c94a44ea043951 -Destination $databaseDirectory
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

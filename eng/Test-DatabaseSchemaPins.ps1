@@ -57,7 +57,15 @@ foreach ($pin in $pins) {
 }
 if ($pins[0].sqlProjectTree -cne $pins[1].sqlProjectTree -or
     $pins[0].sqlProjectTree -ceq $pins[2].sqlProjectTree) {
-    throw 'Web Enter and Web Survey must retain the shared newer schema while Survey API keeps its distinct older schema.'
+    throw 'Web Enter and Web Survey must retain the shared newer schema, distinct from the historical Survey API schema.'
+}
+
+foreach ($workflow in @('web-survey-synthetic.yml', 'survey-api-synthetic.yml')) {
+    $path = Join-Path $root ".github\workflows\$workflow"
+    $matches = [regex]::Matches((Get-Content -LiteralPath $path -Raw), '-SourceRevision\s+([0-9a-f]{40})')
+    if ($matches.Count -ne 1 -or $matches[0].Groups[1].Value -cne $pins[1].sourceRevision) {
+        throw "$workflow must export the mapped Web Survey and Survey API schema revision."
+    }
 }
 
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) "database-schema-pins-$([guid]::NewGuid().ToString('N'))"

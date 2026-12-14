@@ -105,7 +105,8 @@ integration probe remains an opt-in local check.
 The [Survey API synthetic workflow](../.github/workflows/survey-api-synthetic.yml)
 runs on Survey API or Database changes, pull requests, and manual dispatch. Its
 harness and synthetic probes remain under `SurveyAPI/` in the combined
-repository; the workflow exports the original Survey API schema pin from the
-imported database history. See
+repository; the workflow exports the Web Survey schema revision from the
+imported database history. The original Survey API revision remains recorded
+as historical provenance. See
 [`database-schema-pins.json`](../eng/database-schema-pins.json). It does not
 deploy or validate production hosting.

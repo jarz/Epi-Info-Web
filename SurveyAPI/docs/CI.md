@@ -4,9 +4,11 @@ The [synthetic web workflow](../../.github/workflows/survey-api-synthetic.yml)
 runs on Survey API changes, pull requests, and manual dispatch. The workflow
 lives at the combined repository root; the Survey API build runner, test
 baseline, browser smoke, and synthetic hosted probes remain under `SurveyAPI/`.
-It does not check out or pin Epi-Info-Workspace. The historical Survey API
-schema pin is exported from the imported Database history using the explicit
-mapping in `eng\database-schema-pins.json`.
+It does not check out or pin Epi-Info-Workspace. The workflow exports the same
+Database revision as Web Survey from the imported history using
+`eng\database-schema-pins.json`. The original Survey API schema revision remains
+recorded there as historical provenance; this test-pin change does not deploy a
+database.
 
 ## Hosted validation
 

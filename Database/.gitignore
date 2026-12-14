@@ -138,6 +138,7 @@ publish/
 
 # Publish Web Output
 *.[Pp]ublish.xml
+!/IgnoreColumnOrder.publish.xml
 *.azurePubxml
 
 # TODO: Un-comment the next line if you do not want to checkin 
