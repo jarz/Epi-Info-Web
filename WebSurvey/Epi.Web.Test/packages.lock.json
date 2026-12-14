@@ -270,7 +270,6 @@
           "Microsoft.Data.OData": "[5.8.4, )",
           "Microsoft.Data.Services.Client": "[5.8.4, )",
           "Microsoft.Web.Infrastructure": "[1.0.0, )",
-          "Microsoft.WindowsAzure.ConfigurationManager": "[2.0.3, )",
           "Modernizr": "[2.0.6, )",
           "Newtonsoft.Json": "[13.0.4, )",
           "System.Spatial": "[5.8.4, )",
@@ -408,12 +407,6 @@
         "dependencies": {
           "Microsoft.Data.OData": "[5.8.4]"
         }
-      },
-      "Microsoft.WindowsAzure.ConfigurationManager": {
-        "type": "CentralTransitive",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "eDGJg2SMh+csgvzGxg3l7yeWSKc2ZdBz1i6RHm8k5iaZ40EcJMH2OX1/QcUD3w3E4kDwOx4kzic8yluqsjGt/Q=="
       },
       "Modernizr": {
         "type": "CentralTransitive",

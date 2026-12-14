@@ -154,12 +154,6 @@
         "resolved": "1.0.0",
         "contentHash": "FNmvLn5m2LTU/Rs2KWVo0SIIh9Ek+U0ojex7xeDaSHw/zgEP77A8vY5cVWgUtBGS8MJfDGNn8rpXJWEIQaPwTg=="
       },
-      "Microsoft.WindowsAzure.ConfigurationManager": {
-        "type": "Direct",
-        "requested": "[2.0.3, )",
-        "resolved": "2.0.3",
-        "contentHash": "eDGJg2SMh+csgvzGxg3l7yeWSKc2ZdBz1i6RHm8k5iaZ40EcJMH2OX1/QcUD3w3E4kDwOx4kzic8yluqsjGt/Q=="
-      },
       "Modernizr": {
         "type": "Direct",
         "requested": "[2.0.6, )",

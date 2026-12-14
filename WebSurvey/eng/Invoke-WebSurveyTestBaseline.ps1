@@ -79,7 +79,6 @@ if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assemb
 
 # Not run here; each needs infrastructure this unit-test stage deliberately avoids.
 $excludedTests = @(
-    'Epi.Web.SurveyManager.Test (separate project): uses EntitySurveyInfoDao against a SQL database.',
     'HomeController POST Index (Begin Survey) and SurveyController GET/POST success paths: create or save responses through the survey service/repository (WCF) and execute check code over a live response hierarchy.',
     'Built-in MVC "Mobile" display mode under a browser-override cookie: needs ASP.NET browser-capability detection from a hosted AppDomain (custom Android/Opera Mobi/iPad modes are covered through DisplayModeConfig).',
     'Razor rendering, the real view engine, and browser runtime of layouts (script execution, CDN loads, CSS url() images): need an IIS-hosted application with a root Web.config and WCF/database services; layout assets are checked statically only.',

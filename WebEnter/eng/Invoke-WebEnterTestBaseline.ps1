@@ -101,7 +101,7 @@ if (-not (Test-Path $assembly)) { throw "Test assembly was not produced: $assemb
 
 # Not run here; each needs infrastructure this unit-test stage deliberately avoids.
 $excludedTests = @(
-    'Epi.Web.SurveyManager.Test\Epi.Web.BLL.Test.csproj (separate stale project, not in the solution): its persistence tests use EntitySurveyInfoDao against SQL; one isolated authorization rejection is covered in Epi.Web.Test.',
+    'Legacy Publisher persistence tests were removed with the stale standalone project; only the isolated authorization rejection is covered in Epi.Web.Test, not SQL-backed publishing.',
     'HomeController POST Index/Edit, GetSettings/SaveSettings, SurveyController, FormResponseController, FinalController POST and EIWSTController: create, save, delete, or submit responses through the survey service (WCF) and execute check code over a live response hierarchy.',
     'AdminOrganizationController, AdminUserController and live authentication: user/organization management through the service, real Active Directory and OIDC providers, and password reset email.',
     'HomeController.Notify, EIWSTController.Notify and PostController.Notify: send email through SMTP.',
