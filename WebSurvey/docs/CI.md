@@ -39,17 +39,32 @@ also verify `GetSurveyInfo` and `GetSurveyAnswer` on V1-V4, V1
 validation and survey listing
 against the seeded organization, question and survey.
 ManagerService V1 also publishes a synthetic single-view survey and rejects an
-unknown organization. An independent LocalDB query checks the returned ID,
+unknown organization. V1-V4 each publish a fresh two-view related hierarchy;
+LocalDB checks the returned IDs, templates, organization, relationship and
+exactly two inserted surveys with no new responses. On V1-V4, related
+publishing rejects an unknown organization, missing root/child name, missing
+or duplicate view, nonpositive view ID, missing root view, or missing field type without changing
+survey or response rows. Related republishing rejects an unnamed child,
+missing/duplicate view, nonpositive view ID or missing field type unchanged. These checks do not
+prove rollback after a database failure during a multi-view write. An
+independent query checks the single-view returned ID,
 persisted survey fields, organization and template, and verifies that the
 rejected request inserted nothing. The probe then seeds a synthetic response,
-republishes the survey, and checks that its ID and response XML/JSON survive
-while the survey metadata and template change. Republish requests with an
-unknown key or another enabled organization's key are rejected, including a
-related-form payload; complete survey and response row snapshots are compared
-before and after rejection. A mixed-organization related hierarchy is also
-rejected unchanged. A same-organization related republish preserves its root and
-child IDs, relationship and existing response rows. These checks use synthetic
-data in disposable LocalDB and exercise ManagerService V1, not every deployment.
+republishes the survey through V1-V4, and checks that its ID and response data
+survive while each version changes the survey metadata and template. An unknown
+key is rejected on V1. On V1-V4, the disabled owning organization's key and
+another enabled organization's key are rejected; the latter also uses a
+related-form payload. A valid key targeting a nonexistent survey is also
+rejected on V1-V4 without creating it. Complete survey and response row
+snapshots are compared before and after rejection. On V1-V4, a mixed-organization
+related hierarchy is rejected unchanged, and a same-organization related
+republish preserves its root and child IDs, relationship and existing response
+rows. A V1 related republish adds one child; repeating it on V4 preserves the
+new child ID and existing responses without duplicating the child. These checks
+also add a grandchild through V2 and repeat through V3, preserving its ID,
+parent and existing responses without duplication. V1 and V4 reject a
+mixed-organization grandchild without changing hierarchy data. They use
+synthetic data in disposable LocalDB, not every deployment.
 
 The unit gate checks the exact parameterized test identities in
 [WebSurveyTestBaseline.json](../eng/WebSurveyTestBaseline.json), not only the

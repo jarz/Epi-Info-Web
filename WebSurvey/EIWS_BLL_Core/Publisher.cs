@@ -600,6 +600,14 @@ namespace Epi.Web.BLL
             // 1- breck down the xml to n views
             List<string> XmlList = new List<string>();
             XmlList = XmlChunking(pRequestMessage.XML);
+            if (!RelatedFormStructureValid(XmlList, false))
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Survey template contains invalid related views." };
+            }
+            if (!RelatedFormNamesValid(XmlList))
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "One or more survey required fields are missing values." };
+            }
             string ParentId = "";
 
             // 2- call publish() with each of the views
@@ -649,6 +657,10 @@ namespace Epi.Web.BLL
                     SurveyRequestResultBO = Publish(SurveyInfoBO);
 
                 }
+                if (!SurveyRequestResultBO.IsPulished)
+                {
+                    return SurveyRequestResultBO;
+                }
                 ParentId = SurveyRequestResultBO.ViewIdAndFormIdList[ViewId];
                 SurveyIds.Add(ViewId, ParentId);
 
@@ -685,6 +697,18 @@ namespace Epi.Web.BLL
             // 1- breck down the xml to n views
             List<string> XmlList = new List<string>();
             XmlList = XmlChunking(pRequestMessage.XML);
+            if (!ValidateOrganizationKey(pRequestMessage.OrganizationKey))
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Organization Key is invalid." };
+            }
+            if (!RelatedFormStructureValid(XmlList, true))
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Survey template contains invalid related views." };
+            }
+            if (!RelatedFormNamesValid(XmlList))
+            {
+                return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "One or more survey required fields are missing values." };
+            }
 
             // 2- call publish() with each of the views
             foreach (string Xml in XmlList) //Pain Point
@@ -715,6 +739,10 @@ namespace Epi.Web.BLL
                 // SurveyInfoBO.IsShareable = pRequestMessage.IsShareable;
                 SurveyInfoBO.DBConnectionString = pRequestMessage.DBConnectionString;
                 SurveyRequestResultBO = Publish(SurveyInfoBO); //temp
+                if (!SurveyRequestResultBO.IsPulished)
+                {
+                    return SurveyRequestResultBO;
+                }
                                                                // ParentId = SurveyRequestResultBO.URL.Split('/').Last();
 
                 if (SurveyRequestResultBO.ViewIdAndFormIdList != null)
@@ -746,6 +774,52 @@ namespace Epi.Web.BLL
             // SurveyRequestResultBO.URL = SurveyRequestResultBO.URL.Remove(SurveyRequestResultBO.URL.LastIndexOf('/'));
             SurveyRequestResultBO.URL = GetURL(pRequestMessage, new Guid(SurveyIds[1].ToString()));
             return SurveyRequestResultBO;
+        }
+        private static bool RelatedFormStructureValid(List<string> xmlList, bool requireRoot)
+        {
+            var viewIds = new HashSet<int>();
+            var relatedIds = new List<int>();
+            foreach (string xml in xmlList)
+            {
+                XElement view = XDocument.Parse(xml).XPathSelectElement("Template/Project/View");
+                int viewId;
+                if (view == null || !int.TryParse((string)view.Attribute("ViewId"), out viewId) || viewId <= 0 || !viewIds.Add(viewId))
+                {
+                    return false;
+                }
+                foreach (XElement field in view.Descendants("Field"))
+                {
+                    string fieldType = (string)field.Attribute("FieldTypeId");
+                    if (fieldType == null)
+                    {
+                        return false;
+                    }
+                    if (fieldType == "20")
+                    {
+                        int relatedId;
+                        if (!int.TryParse((string)field.Attribute("RelatedViewId"), out relatedId))
+                        {
+                            return false;
+                        }
+                        relatedIds.Add(relatedId);
+                    }
+                }
+            }
+            return (!requireRoot || viewIds.Contains(1)) && relatedIds.All(viewIds.Contains);
+        }
+        private static bool RelatedFormNamesValid(List<string> xmlList)
+        {
+            foreach (string xml in xmlList)
+            {
+                XElement view = XDocument.Parse(xml).XPathSelectElement("Template/Project/View");
+                int viewId;
+                int.TryParse((string)view.Attribute("ViewId"), out viewId);
+                if (viewId != 1 && string.IsNullOrEmpty((string)view.Attribute("Name")))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
         private void GetRelateViewIds(XElement ViewElement, int ViewId)
         {

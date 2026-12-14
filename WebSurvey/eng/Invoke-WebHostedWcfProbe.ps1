@@ -835,6 +835,118 @@ SELECT CONVERT(nvarchar(max), (
                 }
                 if ($foreignExitCode -ne 0) { throw "Web Survey WCF $mode probe failed ($foreignExitCode)." }
             }
+
+            $snapshotCommand = $command
+            $missingSurveyId = [guid]::NewGuid()
+            $command = $connection.CreateCommand()
+            $command.CommandText = 'SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId;'
+            [void]$command.Parameters.AddWithValue('@surveyId', $missingSurveyId)
+            $missingSurveyCommand = $command
+            if ([int]$missingSurveyCommand.ExecuteScalar() -ne 0) { throw 'The missing survey fixture unexpectedly exists.' }
+            $command = $snapshotCommand
+            $beforeMissing = & $readSnapshot
+            foreach ($version in @('1', '2', '3', '4')) {
+                if ($version -eq '1') {
+                    & $client @clientArguments $missingSurveyId.ToString('D') 'missing-republish'
+                }
+                else {
+                    & $client @clientArguments $missingSurveyId.ToString('D') 'version-missing-republish' $version
+                }
+                $missingExitCode = $LASTEXITCODE
+                $afterMissing = & $readSnapshot
+                if (-not [string]::Equals($beforeMissing.Survey, $afterMissing.Survey, [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($beforeMissing.Responses, $afterMissing.Responses, [StringComparison]::Ordinal) -or
+                    $beforeMissing.SurveyCount -ne $afterMissing.SurveyCount -or
+                    [int]$missingSurveyCommand.ExecuteScalar() -ne 0) {
+                    throw "ManagerService V$version republish of a missing survey changed survey data."
+                }
+                if ($missingExitCode -ne 0) { throw "ManagerService V$version missing-survey probe failed ($missingExitCode)." }
+            }
+            Write-Output 'PASS: ManagerService V1-V4 reject a missing survey without changing survey data'
+
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+UPDATE dbo.Organization SET IsEnabled = 0
+WHERE OrganizationId = (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId)
+  AND IsEnabled = 1;
+'@
+            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+            if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not disable the synthetic survey organization.' }
+            try {
+                $command = $snapshotCommand
+                $beforeDisabled = & $readSnapshot
+                foreach ($version in @('1', '2', '3', '4')) {
+                    if ($version -eq '1') {
+                        & $client @clientArguments $publishedId.ToString('D') 'disabled-republish'
+                    }
+                    else {
+                        & $client @clientArguments $publishedId.ToString('D') 'version-disabled-republish' $version
+                    }
+                    $disabledExitCode = $LASTEXITCODE
+                    $afterDisabled = & $readSnapshot
+                    if (-not [string]::Equals($beforeDisabled.Survey, $afterDisabled.Survey, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeDisabled.Responses, $afterDisabled.Responses, [StringComparison]::Ordinal) -or
+                        $beforeDisabled.SurveyCount -ne $afterDisabled.SurveyCount) {
+                        throw "ManagerService V$version republish with a disabled organization changed survey data."
+                    }
+                    if ($disabledExitCode -ne 0) { throw "ManagerService V$version disabled-organization probe failed ($disabledExitCode)." }
+                }
+            }
+            finally {
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+UPDATE dbo.Organization SET IsEnabled = 1
+WHERE OrganizationId = (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId)
+  AND IsEnabled = 0;
+'@
+                [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+                if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not re-enable the synthetic survey organization.' }
+            }
+            Write-Output 'PASS: ManagerService V1-V4 reject disabled owning organization republishing unchanged'
+
+            foreach ($version in @('2', '3', '4')) {
+                $command = $snapshotCommand
+                $beforeVersion = & $readSnapshot
+                & $client @clientArguments $publishedId.ToString('D') 'version-republish' $version
+                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version republish probe failed ($LASTEXITCODE)." }
+                $afterVersion = & $readSnapshot
+                if (-not [string]::Equals($beforeVersion.Responses, $afterVersion.Responses, [StringComparison]::Ordinal) -or
+                    $beforeVersion.SurveyCount -ne $afterVersion.SurveyCount) {
+                    throw "ManagerService V$version republish changed existing responses or the survey count."
+                }
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyMetaData s
+INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
+WHERE s.SurveyId = @surveyId AND s.SurveyName = @surveyName
+  AND s.IntroductionText = @introduction AND s.UserPublishKey = @publisherKey AND s.ViewId = 71
+  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="PublishQuestion"]') = 1
+  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name=sql:variable("@fieldName")]') = 1;
+'@
+                [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
+                [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
+                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic republished survey V$version")
+                [void]$command.Parameters.AddWithValue('@introduction', "Updated synthetic introduction V$version")
+                [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
+                [void]$command.Parameters.AddWithValue('@fieldName', "NewQuestionV$version")
+                if ([int]$command.ExecuteScalar() -ne 1) {
+                    throw "ManagerService V$version did not persist the expected survey update."
+                }
+                $command = $snapshotCommand
+                foreach ($mode in @('version-foreign-republish', 'version-foreign-related-republish')) {
+                    & $client @foreignArguments $publishedId.ToString('D') $mode $version
+                    $foreignExitCode = $LASTEXITCODE
+                    $afterForeign = & $readSnapshot
+                    if (-not [string]::Equals($afterVersion.Survey, $afterForeign.Survey, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($afterVersion.Responses, $afterForeign.Responses, [StringComparison]::Ordinal) -or
+                        $afterVersion.SurveyCount -ne $afterForeign.SurveyCount) {
+                        throw "ManagerService V$version republish ($mode) changed survey data."
+                    }
+                    if ($foreignExitCode -ne 0) { throw "ManagerService V$version $mode probe failed ($foreignExitCode)." }
+                }
+                Write-Output "PASS: ManagerService V$version persisted the authorized update and rejected cross-organization changes unchanged"
+            }
         }
         finally { $connection.Dispose() }
         Write-Output 'PASS: rejected unknown- and cross-organization republishing left the survey and responses unchanged'
@@ -1448,9 +1560,128 @@ WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
         [void]$combinedProject.AppendChild($combinedTemplate.ImportNode($childView, $true))
         $relatedRepublishTemplate = Join-Path $work 'related-republish.xml'
         $combinedTemplate.Save($relatedRepublishTemplate)
+        $invalidChildTemplate = $combinedTemplate.Clone()
+        $invalidChildTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('Name', '')
+        $invalidChildTemplatePath = Join-Path $work 'related-publish-missing-child-name.xml'
+        $invalidChildTemplate.Save($invalidChildTemplatePath)
+        $missingViewTemplate = $combinedTemplate.Clone()
+        $missingViewTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="ChildRecords"]').SetAttribute('RelatedViewId', '999')
+        $missingViewTemplatePath = Join-Path $work 'related-publish-missing-view.xml'
+        $missingViewTemplate.Save($missingViewTemplatePath)
+        $duplicateViewTemplate = $combinedTemplate.Clone()
+        $duplicateViewTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('ViewId', '1')
+        $duplicateViewTemplatePath = Join-Path $work 'related-publish-duplicate-view.xml'
+        $duplicateViewTemplate.Save($duplicateViewTemplatePath)
+        $missingRootTemplate = $combinedTemplate.Clone()
+        $missingRootTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]').SetAttribute('ViewId', '3')
+        $missingRootTemplatePath = Join-Path $work 'related-publish-missing-root.xml'
+        $missingRootTemplate.Save($missingRootTemplatePath)
+        $missingFieldTypeTemplate = $combinedTemplate.Clone()
+        $missingFieldTypeTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="ChildQuestion"]').RemoveAttribute('FieldTypeId')
+        $missingFieldTypeTemplatePath = Join-Path $work 'related-publish-missing-field-type.xml'
+        $missingFieldTypeTemplate.Save($missingFieldTypeTemplatePath)
+        $invalidViewIdTemplatePaths = @(
+            foreach ($invalidViewId in @('0', '-1')) {
+                $invalidViewIdTemplate = $combinedTemplate.Clone()
+                $invalidViewIdTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('ViewId', $invalidViewId)
+                foreach ($relatedField in $invalidViewIdTemplate.SelectNodes('/Template/Project/View[@ViewId="1"]//Field[@RelatedViewId="2"]')) {
+                    $relatedField.SetAttribute('RelatedViewId', $invalidViewId)
+                }
+                $invalidViewIdTemplatePath = Join-Path $work "related-publish-view-id-$invalidViewId.xml"
+                $invalidViewIdTemplate.Save($invalidViewIdTemplatePath)
+                $invalidViewIdTemplatePath
+            }
+        )
         $connection = New-Object System.Data.SqlClient.SqlConnection $ado
         try {
             $connection.Open()
+            $countsCommand = $connection.CreateCommand()
+            $countsCommand.CommandText = 'SELECT (SELECT COUNT(*) FROM dbo.SurveyMetaData), (SELECT COUNT(*) FROM dbo.SurveyResponse);'
+            $readCounts = {
+                $reader = $countsCommand.ExecuteReader()
+                try {
+                    if (-not $reader.Read()) { throw 'Could not count synthetic surveys and responses.' }
+                    return [pscustomobject]@{ Surveys = $reader.GetInt32(0); Responses = $reader.GetInt32(1) }
+                }
+                finally { $reader.Dispose() }
+            }
+            $publicationSnapshotCommand = $connection.CreateCommand()
+            $publicationSnapshotCommand.CommandText = @'
+SELECT CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyMetaData ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyResponse ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
+));
+'@
+            $readPublicationSnapshot = {
+                $reader = $publicationSnapshotCommand.ExecuteReader()
+                try {
+                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
+                        throw 'Could not snapshot the synthetic surveys and responses.'
+                    }
+                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1) }
+                }
+                finally { $reader.Dispose() }
+            }
+            foreach ($version in @('1', '2', '3', '4')) {
+                $beforePublish = & $readCounts
+                $beforeRejectedPublish = & $readPublicationSnapshot
+                foreach ($rejection in @(
+                    @{ Mode = 'related-publish-invalid'; Template = $relatedRepublishTemplate },
+                    @{ Mode = 'related-publish-missing-name'; Template = $relatedRepublishTemplate },
+                    @{ Mode = 'related-publish-missing-child-name'; Template = $invalidChildTemplatePath },
+                    @{ Mode = 'related-publish-missing-view'; Template = $missingViewTemplatePath },
+                    @{ Mode = 'related-publish-duplicate-view'; Template = $duplicateViewTemplatePath },
+                    @{ Mode = 'related-publish-missing-root'; Template = $missingRootTemplatePath },
+                    @{ Mode = 'related-publish-missing-field-type'; Template = $missingFieldTypeTemplatePath }
+                ) + @($invalidViewIdTemplatePaths | ForEach-Object { @{ Mode = 'related-publish-invalid-view-id'; Template = $_ } })) {
+                    & $client @clientArguments $rejection.Mode $rejection.Template $version
+                    $rejectedExitCode = $LASTEXITCODE
+                    $afterRejectedPublish = & $readPublicationSnapshot
+                    if (-not [string]::Equals($beforeRejectedPublish.Surveys, $afterRejectedPublish.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeRejectedPublish.Responses, $afterRejectedPublish.Responses, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version rejected related publishing ($($rejection.Mode)) changed survey or response rows."
+                    }
+                    if ($rejectedExitCode -ne 0) { throw "ManagerService V$version related publishing rejection ($($rejection.Mode)) failed ($rejectedExitCode)." }
+                }
+                $relatedOutput = @(& $client @clientArguments 'related-publish' $relatedRepublishTemplate $version)
+                $relatedExitCode = $LASTEXITCODE
+                $relatedOutput | ForEach-Object { Write-Output $_ }
+                if ($relatedExitCode -ne 0) { throw "ManagerService V$version related publishing failed ($relatedExitCode)." }
+                $rootMatches = @($relatedOutput | Where-Object { $_ -match '^RELATED_ROOT_ID=[0-9a-fA-F-]{36}$' })
+                $childMatches = @($relatedOutput | Where-Object { $_ -match '^RELATED_CHILD_ID=[0-9a-fA-F-]{36}$' })
+                if ($rootMatches.Count -ne 1 -or $childMatches.Count -ne 1) {
+                    throw "ManagerService V$version did not report one root and child ID."
+                }
+                $freshRootId = [guid]$rootMatches[0].Substring('RELATED_ROOT_ID='.Length)
+                $freshChildId = [guid]$childMatches[0].Substring('RELATED_CHILD_ID='.Length)
+                $afterPublish = & $readCounts
+                if ($afterPublish.Surveys -ne ($beforePublish.Surveys + 2) -or
+                    $afterPublish.Responses -ne $beforePublish.Responses) {
+                    throw "ManagerService V$version related publishing did not create exactly two surveys and no responses."
+                }
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT COUNT(*)
+FROM dbo.SurveyMetaData parent
+JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
+JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = parent.OrganizationId
+WHERE parent.SurveyId = @rootId AND parent.ParentId IS NULL AND parent.ViewId = 1
+  AND parent.SurveyName = @surveyName AND parent.UserPublishKey = @publisherKey
+  AND parent.TemplateXML.exist('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="ChildRecords" and @RelatedViewId="2"]') = 1
+  AND child.SurveyId = @childId AND child.ViewId = 2 AND child.SurveyName = 'SyntheticChild'
+  AND child.UserPublishKey = @publisherKey
+  AND child.TemplateXML.exist('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="ChildQuestion"]') = 1
+  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @rootId) = 1;
+'@
+                [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
+                [void]$command.Parameters.AddWithValue('@rootId', $freshRootId)
+                [void]$command.Parameters.AddWithValue('@childId', $freshChildId)
+                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic fresh related V$version")
+                [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
+                if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related publishing persisted an unexpected hierarchy." }
+                Write-Output "PASS: ManagerService V$version persisted the related survey IDs, templates, organization and relationship"
+            }
             $command = $connection.CreateCommand()
             $command.CommandText = @'
 UPDATE dbo.SurveyMetaData SET OrganizationId =
@@ -1483,15 +1714,17 @@ SELECT CONVERT(nvarchar(max), (
                 finally { $reader.Dispose() }
             }
             $beforeRelated = & $readRelatedSnapshot
-            & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $relatedRepublishTemplate
-            $mixedExitCode = $LASTEXITCODE
-            $afterRelated = & $readRelatedSnapshot
-            if (-not [string]::Equals($beforeRelated.Surveys, $afterRelated.Surveys, [StringComparison]::Ordinal) -or
-                -not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
-                $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
-                throw 'Rejected mixed-organization republish changed the related surveys or responses.'
+            foreach ($version in @('1', '2', '3', '4')) {
+                & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $relatedRepublishTemplate $version
+                $mixedExitCode = $LASTEXITCODE
+                $afterRelated = & $readRelatedSnapshot
+                if (-not [string]::Equals($beforeRelated.Surveys, $afterRelated.Surveys, [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
+                    $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
+                    throw "ManagerService V$version rejected mixed-organization republish changed the related surveys or responses."
+                }
+                if ($mixedExitCode -ne 0) { throw "ManagerService V$version mixed-organization republish probe failed ($mixedExitCode)." }
             }
-            if ($mixedExitCode -ne 0) { throw "Mixed-organization republish probe failed ($mixedExitCode)." }
 
             $command = $connection.CreateCommand()
             $command.CommandText = @'
@@ -1503,29 +1736,222 @@ WHERE SurveyId = @childId;
             [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
             if ($command.ExecuteNonQuery() -lt 1) { throw 'Could not restore the related survey organization.' }
             $command = $snapshotCommand
-            $beforeRelated = & $readRelatedSnapshot
-            & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $relatedRepublishTemplate
-            if ($LASTEXITCODE -ne 0) { throw "Same-organization related republish probe failed ($LASTEXITCODE)." }
-            $afterRelated = & $readRelatedSnapshot
-            if (-not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
-                $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
-                throw 'Same-organization related republish changed existing responses or the survey count.'
+            $beforeInvalidChild = & $readRelatedSnapshot
+            foreach ($version in @('1', '2', '3', '4')) {
+                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-invalid-child' $invalidChildTemplatePath $version
+                $invalidChildExitCode = $LASTEXITCODE
+                $afterInvalidChild = & $readRelatedSnapshot
+                if (-not [string]::Equals($beforeInvalidChild.Surveys, $afterInvalidChild.Surveys, [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($beforeInvalidChild.Responses, $afterInvalidChild.Responses, [StringComparison]::Ordinal) -or
+                    $beforeInvalidChild.SurveyCount -ne $afterInvalidChild.SurveyCount) {
+                    throw "ManagerService V$version rejected unnamed-child republish changed the hierarchy."
+                }
+                if ($invalidChildExitCode -ne 0) { throw "ManagerService V$version unnamed-child republish failed ($invalidChildExitCode)." }
+                foreach ($invalidStructurePath in @($missingViewTemplatePath, $duplicateViewTemplatePath, $missingFieldTypeTemplatePath) + $invalidViewIdTemplatePaths) {
+                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-invalid-structure' $invalidStructurePath $version
+                    $invalidStructureExitCode = $LASTEXITCODE
+                    $afterInvalidStructure = & $readRelatedSnapshot
+                    if (-not [string]::Equals($beforeInvalidChild.Surveys, $afterInvalidStructure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeInvalidChild.Responses, $afterInvalidStructure.Responses, [StringComparison]::Ordinal) -or
+                        $beforeInvalidChild.SurveyCount -ne $afterInvalidStructure.SurveyCount) {
+                        throw "ManagerService V$version rejected invalid-structure republish changed the hierarchy."
+                    }
+                    if ($invalidStructureExitCode -ne 0) { throw "ManagerService V$version invalid-structure republish failed ($invalidStructureExitCode)." }
+                }
             }
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
+            foreach ($version in @('1', '2', '3', '4')) {
+                $command = $snapshotCommand
+                $beforeRelated = & $readRelatedSnapshot
+                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $relatedRepublishTemplate $version
+                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version same-organization related republish probe failed ($LASTEXITCODE)." }
+                $afterRelated = & $readRelatedSnapshot
+                if (-not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
+                    $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
+                    throw "ManagerService V$version related republish changed existing responses or the survey count."
+                }
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
 SELECT COUNT(*) FROM dbo.SurveyMetaData parent
 JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
 WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId
-  AND parent.SurveyName = 'Synthetic related republish'
-  AND parent.IntroductionText = 'Related republish verified'
-  AND child.IntroductionText = 'Related republish verified';
+  AND parent.SurveyName = @surveyName
+  AND parent.IntroductionText = @introduction
+  AND child.IntroductionText = @introduction;
 '@
-            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-            if ([int]$command.ExecuteScalar() -ne 1) { throw 'Same-organization related republish did not preserve the survey hierarchy.' }
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
+                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
+                if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related republish did not preserve the survey hierarchy." }
+            }
+
+            $expandedTemplate = $combinedTemplate.Clone()
+            $expandedPage = $expandedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page')
+            $newRelate = $expandedPage.SelectSingleNode('Field[@Name="ChildRecords"]').CloneNode($true)
+            $newRelate.SetAttribute('Name', 'NewChildRecords')
+            $newRelate.SetAttribute('RelatedViewId', '3')
+            $newRelate.SetAttribute('FieldId', '8')
+            $newRelate.SetAttribute('TabIndex', '4')
+            $newRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$expandedPage.AppendChild($newRelate)
+            $newChildView = $expandedTemplate.ImportNode($childView, $true)
+            $newChildView.SetAttribute('Name', 'SyntheticNewChild')
+            $newChildView.SetAttribute('ViewId', '3')
+            $newChildView.SelectSingleNode('Page').SetAttribute('ViewId', '3')
+            $newChildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$expandedTemplate.SelectSingleNode('/Template/Project').AppendChild($newChildView)
+            $expandedTemplatePath = Join-Path $work 'related-republish-new-child.xml'
+            $expandedTemplate.Save($expandedTemplatePath)
+
+            $command = $snapshotCommand
+            $beforeExpansion = & $readRelatedSnapshot
+            $newChildId = $null
+            foreach ($version in @('1', '4')) {
+                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $expandedTemplatePath $version
+                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version related republish with a new child failed ($LASTEXITCODE)." }
+                $afterExpansion = & $readRelatedSnapshot
+                if (-not [string]::Equals($beforeExpansion.Responses, $afterExpansion.Responses, [StringComparison]::Ordinal) -or
+                    $afterExpansion.SurveyCount -ne ($beforeExpansion.SurveyCount + 1)) {
+                    throw "ManagerService V$version related republish did not preserve responses and exactly one new survey."
+                }
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT added.SurveyId
+FROM dbo.SurveyMetaData parent
+JOIN dbo.SurveyMetaData existing ON existing.ParentId = parent.SurveyId AND existing.OrganizationId = parent.OrganizationId
+JOIN dbo.SurveyMetaData added ON added.ParentId = parent.SurveyId AND added.OrganizationId = parent.OrganizationId
+WHERE parent.SurveyId = @parentId AND existing.SurveyId = @childId
+  AND parent.SurveyName = @surveyName AND parent.IntroductionText = @introduction
+  AND parent.TemplateXML.exist('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="NewChildRecords" and @RelatedViewId="3"]') = 1
+  AND added.ViewId = 3 AND added.SurveyName = 'SyntheticNewChild'
+  AND added.IntroductionText = @introduction
+  AND added.TemplateXML.exist('/Template/Project/View[@ViewId="3"]/Page/Field[@Name="ChildQuestion"]') = 1
+  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @parentId AND ViewId = 3) = 1
+  AND NOT EXISTS (SELECT 1 FROM dbo.SurveyResponse WHERE SurveyId = added.SurveyId);
+'@
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
+                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
+                $storedChildId = $command.ExecuteScalar()
+                if ($null -eq $storedChildId -or ($null -ne $newChildId -and $storedChildId -ne $newChildId)) {
+                    throw "ManagerService V$version did not preserve the hierarchy and the new child ID."
+                }
+                $newChildId = $storedChildId
+                $command = $snapshotCommand
+            }
+            Write-Output 'PASS: related republish adds one child and preserves existing responses and IDs on repeat'
+
+            $nestedTemplate = $expandedTemplate.Clone()
+            $nestedPage = $nestedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]/Page')
+            $nestedRelate = $nestedTemplate.ImportNode($relatedButton, $true)
+            $nestedRelate.SetAttribute('Name', 'GrandchildRecords')
+            $nestedRelate.SetAttribute('RelatedViewId', '4')
+            $nestedRelate.SetAttribute('FieldId', '8')
+            $nestedRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$nestedPage.AppendChild($nestedRelate)
+            $grandchildView = $nestedTemplate.ImportNode($childView, $true)
+            $grandchildView.SetAttribute('Name', 'SyntheticGrandchild')
+            $grandchildView.SetAttribute('ViewId', '4')
+            $grandchildView.SelectSingleNode('Page').SetAttribute('ViewId', '4')
+            $grandchildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+            [void]$nestedTemplate.SelectSingleNode('/Template/Project').AppendChild($grandchildView)
+            $nestedTemplatePath = Join-Path $work 'related-republish-grandchild.xml'
+            $nestedTemplate.Save($nestedTemplatePath)
+
+            $grandchildId = $null
+            foreach ($version in @('2', '3')) {
+                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $nestedTemplatePath $version
+                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version related republish with a grandchild failed ($LASTEXITCODE)." }
+                $afterNested = & $readRelatedSnapshot
+                if (-not [string]::Equals($beforeExpansion.Responses, $afterNested.Responses, [StringComparison]::Ordinal) -or
+                    $afterNested.SurveyCount -ne ($beforeExpansion.SurveyCount + 2)) {
+                    throw "ManagerService V$version nested republish did not preserve responses and exactly one grandchild."
+                }
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT grandchild.SurveyId
+FROM dbo.SurveyMetaData parent
+JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
+JOIN dbo.SurveyMetaData sibling ON sibling.ParentId = parent.SurveyId AND sibling.OrganizationId = parent.OrganizationId
+JOIN dbo.SurveyMetaData grandchild ON grandchild.ParentId = child.SurveyId AND grandchild.OrganizationId = parent.OrganizationId
+WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId AND sibling.SurveyId = @newChildId
+  AND parent.SurveyName = @surveyName AND grandchild.IntroductionText = @introduction
+  AND child.TemplateXML.exist('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="GrandchildRecords" and @RelatedViewId="4"]') = 1
+  AND grandchild.ViewId = 4 AND grandchild.SurveyName = 'SyntheticGrandchild'
+  AND grandchild.TemplateXML.exist('/Template/Project/View[@ViewId="4"]/Page/Field[@Name="ChildQuestion"]') = 1
+  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @childId AND ViewId = 4) = 1
+  AND NOT EXISTS (SELECT 1 FROM dbo.SurveyResponse WHERE SurveyId = grandchild.SurveyId);
+'@
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+                [void]$command.Parameters.AddWithValue('@newChildId', $newChildId)
+                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
+                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
+                $storedGrandchildId = $command.ExecuteScalar()
+                if ($null -eq $storedGrandchildId -or ($null -ne $grandchildId -and $storedGrandchildId -ne $grandchildId)) {
+                    throw "ManagerService V$version did not preserve the nested hierarchy and grandchild ID."
+                }
+                $grandchildId = $storedGrandchildId
+                $command = $snapshotCommand
+            }
+            Write-Output 'PASS: related republish adds one grandchild under the existing child and preserves it on repeat'
+
+            $command = $connection.CreateCommand()
+            $command.CommandText = @'
+UPDATE dbo.SurveyMetaData SET OrganizationId =
+    (SELECT OrganizationId FROM dbo.Organization WHERE Organization = 'Synthetic other organization')
+WHERE SurveyId = @grandchildId;
+SELECT @@ROWCOUNT;
+'@
+            [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
+            if ([int]$command.ExecuteScalar() -ne 1) { throw 'Could not create the mixed-organization grandchild fixture.' }
+            try {
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+SELECT CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyMetaData
+    WHERE SurveyId IN (@parentId, @childId, @newChildId, @grandchildId)
+    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SurveyResponse
+    WHERE SurveyId IN (@parentId, @childId, @newChildId, @grandchildId)
+    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
+'@
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
+                [void]$command.Parameters.AddWithValue('@newChildId', $newChildId)
+                [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
+                $beforeNestedRejection = & $readRelatedSnapshot
+                foreach ($version in @('1', '4')) {
+                    & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $nestedTemplatePath $version
+                    $mixedExitCode = $LASTEXITCODE
+                    $afterNestedRejection = & $readRelatedSnapshot
+                    if (-not [string]::Equals($beforeNestedRejection.Surveys, $afterNestedRejection.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeNestedRejection.Responses, $afterNestedRejection.Responses, [StringComparison]::Ordinal) -or
+                        $beforeNestedRejection.SurveyCount -ne $afterNestedRejection.SurveyCount) {
+                        throw "ManagerService V$version rejected mixed-organization grandchild republish changed survey data."
+                    }
+                    if ($mixedExitCode -ne 0) { throw "ManagerService V$version mixed-organization grandchild probe failed ($mixedExitCode)." }
+                }
+            }
+            finally {
+                $command = $connection.CreateCommand()
+                $command.CommandText = @'
+UPDATE dbo.SurveyMetaData SET OrganizationId =
+    (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @parentId)
+WHERE SurveyId = @grandchildId;
+SELECT @@ROWCOUNT;
+'@
+                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
+                [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
+                if ([int]$command.ExecuteScalar() -ne 1) { throw 'Could not restore the synthetic grandchild organization.' }
+            }
+            Write-Output 'PASS: ManagerService V1 and V4 reject a mixed-organization grandchild without changing hierarchy data'
         }
         finally { $connection.Dispose() }
-        Write-Output 'PASS: mixed-organization hierarchy rejected unchanged; same-organization hierarchy republished'
+        Write-Output 'PASS: ManagerService V1-V4 reject mixed-organization hierarchies unchanged and republish same-organization hierarchies'
     }
 
     if ($isEnter) {

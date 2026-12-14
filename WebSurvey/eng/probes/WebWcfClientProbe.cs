@@ -30,9 +30,20 @@ internal static class WebWcfClientProbe
         }
 #else
         if ((args.Length != 7 && args.Length != 8 &&
-             !(args.Length == 9 && (args[8] == "reject-republish" || args[8] == "foreign-republish" ||
+             !(args.Length == 9 && (args[8] == "reject-republish" || args[8] == "disabled-republish" ||
+                                    args[8] == "missing-republish" || args[8] == "foreign-republish" ||
                                     args[8] == "foreign-related-republish")) &&
-             !(args.Length == 10 && (args[8] == "related-republish" || args[8] == "mixed-related-republish"))) ||
+             !(args.Length == 10 && (args[8] == "related-republish" || args[8] == "mixed-related-republish" ||
+                                    args[8] == "version-republish" || args[8] == "version-disabled-republish" ||
+                                    args[8] == "version-missing-republish" || args[8] == "version-foreign-republish" ||
+                                    args[8] == "version-foreign-related-republish")) &&
+             !(args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-invalid" ||
+                                    args[7] == "related-publish-missing-name" || args[7] == "related-publish-missing-child-name" ||
+                                    args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
+                                    args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
+                                    args[7] == "related-publish-invalid-view-id")) &&
+             !(args.Length == 11 && (args[8] == "related-republish" || args[8] == "mixed-related-republish" ||
+                                    args[8] == "related-republish-invalid-child" || args[8] == "related-republish-invalid-structure"))) ||
             !int.TryParse(args[3], out port))
         {
             Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, admin key, and optional republish ID, mode and template.");
@@ -62,12 +73,77 @@ internal static class WebWcfClientProbe
 #if !WEB_ENTER
             if (args.Length >= 8)
             {
-                if (args.Length == 10)
+                if (args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-invalid" ||
+                                          args[7] == "related-publish-missing-name" || args[7] == "related-publish-missing-child-name" ||
+                                          args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
+                                          args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
+                                          args[7] == "related-publish-invalid-view-id"))
                 {
-                    VerifyRelatedRepublish(port, key, args[4], args[5], args[7], args[8], args[9]);
+                    switch (args[9])
+                    {
+                        case "1":
+                            VerifyRelatedPublish<IManagerService>("SurveyManagerService.svc", "V1", port, key, args[4], args[5], args[8], args[7]);
+                            break;
+                        case "2":
+                            VerifyRelatedPublish<IManagerServiceV2>("SurveyManagerServicev2.svc", "V2", port, key, args[4], args[5], args[8], args[7]);
+                            break;
+                        case "3":
+                            VerifyRelatedPublish<IManagerServiceV3>("SurveyManagerServiceV3.svc", "V3", port, key, args[4], args[5], args[8], args[7]);
+                            break;
+                        case "4":
+                            VerifyRelatedPublish<IManagerServiceV4>("SurveyManagerServiceV4.svc", "V4", port, key, args[4], args[5], args[8], args[7]);
+                            break;
+                        default:
+                            throw new ArgumentException("Expected ManagerService version 1, 2, 3 or 4.");
+                    }
                     return 0;
                 }
-                VerifyRepublishSurvey(port, key, args[4], args[5], args[7], args.Length == 9 ? args[8] : null);
+                if (args.Length == 11)
+                {
+                    switch (args[10])
+                    {
+                        case "1":
+                            VerifyRelatedRepublish<IManagerService>("SurveyManagerService.svc", "V1", port, key, args[4], args[5], args[7], args[8], args[9]);
+                            break;
+                        case "2":
+                            VerifyRelatedRepublish<IManagerServiceV2>("SurveyManagerServicev2.svc", "V2", port, key, args[4], args[5], args[7], args[8], args[9]);
+                            break;
+                        case "3":
+                            VerifyRelatedRepublish<IManagerServiceV3>("SurveyManagerServiceV3.svc", "V3", port, key, args[4], args[5], args[7], args[8], args[9]);
+                            break;
+                        case "4":
+                            VerifyRelatedRepublish<IManagerServiceV4>("SurveyManagerServiceV4.svc", "V4", port, key, args[4], args[5], args[7], args[8], args[9]);
+                            break;
+                        default:
+                            throw new ArgumentException("Expected ManagerService version 1, 2, 3 or 4.");
+                    }
+                    return 0;
+                }
+                if (args.Length == 10)
+                {
+                    if (args[8].StartsWith("version-", StringComparison.Ordinal))
+                    {
+                        string rejectionMode = args[8] == "version-republish" ? null : args[8].Substring("version-".Length);
+                        switch (args[9])
+                        {
+                            case "2":
+                                VerifyRepublishSurvey<IManagerServiceV2>("SurveyManagerServicev2.svc", "V2", port, key, args[4], args[5], args[7], rejectionMode);
+                                break;
+                            case "3":
+                                VerifyRepublishSurvey<IManagerServiceV3>("SurveyManagerServiceV3.svc", "V3", port, key, args[4], args[5], args[7], rejectionMode);
+                                break;
+                            case "4":
+                                VerifyRepublishSurvey<IManagerServiceV4>("SurveyManagerServiceV4.svc", "V4", port, key, args[4], args[5], args[7], rejectionMode);
+                                break;
+                            default:
+                                throw new ArgumentException("Expected ManagerService version 2, 3 or 4.");
+                        }
+                        return 0;
+                    }
+                    VerifyRelatedRepublish<IManagerService>("SurveyManagerService.svc", "V1", port, key, args[4], args[5], args[7], args[8], args[9]);
+                    return 0;
+                }
+                VerifyRepublishSurvey<IManagerService>("SurveyManagerService.svc", "V1", port, key, args[4], args[5], args[7], args.Length == 9 ? args[8] : null);
                 return 0;
             }
 #endif
@@ -194,22 +270,74 @@ internal static class WebWcfClientProbe
         return request;
     }
 
-    private static void VerifyRepublishSurvey(
-        int port, string sharedKey, string organizationKey, string publisherKey, string publishedId,
-        string rejectionMode)
+    private static void VerifyRelatedPublish<TContract>(
+        string servicePath, string version, int port, string sharedKey,
+        string organizationKey, string publisherKey, string templatePath, string mode)
+        where TContract : class, IManagerService
     {
         var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
-        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/SurveyManagerService.svc");
+        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/" + servicePath);
+        var request = CreatePublishRequest(organizationKey, publisherKey);
+        request.SurveyInfo.SurveyName = "Synthetic fresh related " + version;
+        request.SurveyInfo.XML = System.IO.File.ReadAllText(templatePath);
+        if (mode == "related-publish-invalid")
+            request.SurveyInfo.OrganizationKey = Guid.NewGuid();
+        else if (mode == "related-publish-missing-name")
+            request.SurveyInfo.SurveyName = "";
+        var result = InvokeManager<TContract, PublishResponse>(
+            binding, endpoint, sharedKey, service => service.PublishSurvey(request));
+        if (mode != "related-publish")
+        {
+            string expectedStatus = mode == "related-publish-invalid"
+                ? "Organization Key is invalid."
+                : mode == "related-publish-missing-view" || mode == "related-publish-duplicate-view" ||
+                  mode == "related-publish-missing-root" || mode == "related-publish-missing-field-type" ||
+                  mode == "related-publish-invalid-view-id"
+                    ? "Survey template contains invalid related views."
+                    : "One or more survey required fields are missing values.";
+            if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
+                result.PublishInfo.StatusText != expectedStatus)
+                throw new InvalidOperationException("Related publishing did not return the expected rejection for " + mode + ".");
+            Console.WriteLine("PASS: hosted ManagerService " + version + " rejects " + mode);
+            return;
+        }
+        string rootId;
+        string childId;
+        Guid rootGuid;
+        Guid childGuid;
+        if (result == null || result.PublishInfo == null || !result.PublishInfo.IsPulished ||
+            result.PublishInfo.ViewIdAndFormIdList == null || result.PublishInfo.ViewIdAndFormIdList.Count != 2 ||
+            !result.PublishInfo.ViewIdAndFormIdList.TryGetValue(1, out rootId) ||
+            !result.PublishInfo.ViewIdAndFormIdList.TryGetValue(2, out childId) ||
+            !Guid.TryParse(rootId, out rootGuid) || rootGuid == Guid.Empty ||
+            !Guid.TryParse(childId, out childGuid) || childGuid == Guid.Empty || childGuid == rootGuid ||
+            string.IsNullOrEmpty(result.PublishInfo.URL) ||
+            !result.PublishInfo.URL.EndsWith(rootId, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Related publishing did not return distinct root and child IDs and the root URL.");
+        Console.WriteLine("PASS: hosted ManagerService " + version + " publishes a related hierarchy");
+        Console.WriteLine("RELATED_ROOT_ID=" + rootGuid.ToString("D"));
+        Console.WriteLine("RELATED_CHILD_ID=" + childGuid.ToString("D"));
+    }
+
+    private static void VerifyRepublishSurvey<TContract>(
+        string servicePath, string version,
+        int port, string sharedKey, string organizationKey, string publisherKey, string publishedId,
+        string rejectionMode)
+        where TContract : class, IManagerService
+    {
+        var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
+        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/" + servicePath);
         var request = CreatePublishRequest(organizationKey, publisherKey);
         request.SurveyInfo.SurveyId = publishedId;
-        request.SurveyInfo.SurveyName = "Synthetic republished survey";
-        request.SurveyInfo.IntroductionText = "Updated synthetic introduction";
-        request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"PublishProbe\"><Page PageId=\"1\"><Field Name=\"PublishQuestion\" FieldTypeId=\"1\" PageId=\"1\" /><Field Name=\"NewQuestion\" FieldTypeId=\"1\" PageId=\"1\" /></Page></View></Project></Template>";
+        string suffix = version == "V1" ? "" : " " + version;
+        request.SurveyInfo.SurveyName = "Synthetic republished survey" + suffix;
+        request.SurveyInfo.IntroductionText = "Updated synthetic introduction" + suffix;
+        request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"PublishProbe\"><Page PageId=\"1\"><Field Name=\"PublishQuestion\" FieldTypeId=\"1\" PageId=\"1\" /><Field Name=\"NewQuestion" + (version == "V1" ? "" : version) + "\" FieldTypeId=\"1\" PageId=\"1\" /></Page></View></Project></Template>";
         if (rejectionMode != null)
         {
             if (rejectionMode == "reject-republish")
                 request.SurveyInfo.OrganizationKey = Guid.NewGuid();
-            else
+            else if (rejectionMode.StartsWith("foreign-", StringComparison.Ordinal))
             {
                 var validation = new OrganizationRequest();
                 validation.Organization.OrganizationKey = organizationKey;
@@ -224,14 +352,14 @@ internal static class WebWcfClientProbe
             if (rejectionMode == "foreign-related-republish")
                 request.SurveyInfo.XML = "<Template><Project><View ViewId=\"71\" Name=\"RejectedChange\"><Page PageId=\"1\" /></View><View ViewId=\"72\" Name=\"RejectedChild\"><Page PageId=\"1\" /></View></Project></Template>";
         }
-        PublishResponse result = InvokeManager<IManagerService, PublishResponse>(
+        PublishResponse result = InvokeManager<TContract, PublishResponse>(
             binding, endpoint, sharedKey, service => service.RePublishSurvey(request));
         if (rejectionMode != null)
         {
             if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
                 result.PublishInfo.StatusText != "Organization Key is invalid.")
-                throw new InvalidOperationException("Republishing with an unauthorized organization did not return the expected rejection.");
-            Console.WriteLine("PASS: hosted ManagerService V1 rejects " + rejectionMode);
+                throw new InvalidOperationException("Republishing with an unauthorized organization or missing survey did not return the expected rejection.");
+            Console.WriteLine("PASS: hosted ManagerService " + version + " rejects " + rejectionMode);
             return;
         }
         string returnedId;
@@ -244,21 +372,23 @@ internal static class WebWcfClientProbe
             string.IsNullOrEmpty(result.PublishInfo.URL) ||
             !result.PublishInfo.URL.EndsWith(returnedId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Republishing did not return the original survey ID and URL.");
-        Console.WriteLine("PASS: hosted ManagerService V1 republishes the original survey ID");
+        Console.WriteLine("PASS: hosted ManagerService " + version + " republishes the original survey ID");
     }
 
-    private static void VerifyRelatedRepublish(
+    private static void VerifyRelatedRepublish<TContract>(
+        string servicePath, string version,
         int port, string sharedKey, string organizationKey, string publisherKey,
         string surveyId, string mode, string templatePath)
+        where TContract : class, IManagerService
     {
         var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
-        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/SurveyManagerService.svc");
+        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/" + servicePath);
         var request = CreatePublishRequest(organizationKey, publisherKey);
         request.SurveyInfo.SurveyId = surveyId;
-        request.SurveyInfo.SurveyName = "Synthetic related republish";
-        request.SurveyInfo.IntroductionText = "Related republish verified";
+        request.SurveyInfo.SurveyName = "Synthetic related republish " + version;
+        request.SurveyInfo.IntroductionText = "Related republish verified " + version;
         request.SurveyInfo.XML = System.IO.File.ReadAllText(templatePath);
-        var result = InvokeManager<IManagerService, PublishResponse>(
+        var result = InvokeManager<TContract, PublishResponse>(
             binding, endpoint, sharedKey, service => service.RePublishSurvey(request));
         if (mode == "mixed-related-republish")
         {
@@ -266,11 +396,23 @@ internal static class WebWcfClientProbe
                 result.PublishInfo.StatusText != "Organization Key is invalid.")
                 throw new InvalidOperationException("Republishing a mixed-organization hierarchy was not rejected.");
         }
+        else if (mode == "related-republish-invalid-child")
+        {
+            if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
+                result.PublishInfo.StatusText != "One or more survey required fields are missing values.")
+                throw new InvalidOperationException("Republishing a hierarchy with an unnamed child was not rejected.");
+        }
+        else if (mode == "related-republish-invalid-structure")
+        {
+            if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
+                result.PublishInfo.StatusText != "Survey template contains invalid related views.")
+                throw new InvalidOperationException("Republishing a hierarchy with invalid related views was not rejected.");
+        }
         else if (result == null || result.PublishInfo == null || !result.PublishInfo.IsPulished ||
                  string.IsNullOrEmpty(result.PublishInfo.URL) ||
                  !result.PublishInfo.URL.EndsWith(surveyId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Republishing the same-organization hierarchy failed.");
-        Console.WriteLine("PASS: hosted ManagerService V1 " + mode);
+        Console.WriteLine("PASS: hosted ManagerService " + version + " " + mode);
     }
 
     private static void VerifyDataServiceSurveyAnswer(
