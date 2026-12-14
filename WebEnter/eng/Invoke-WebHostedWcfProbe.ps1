@@ -156,11 +156,16 @@ $previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallba
 $oldKey = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_WCF_KEY', 'Process')
 
 try {
-    $output = @(& $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe `
-        -SurveyApiDirectory $SurveyApiDirectory -KeepDatabase 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        $output | ForEach-Object { Write-Output $_ }
-        throw "Synthetic database probe failed ($LASTEXITCODE)."
+    try {
+        $ErrorActionPreference = 'Continue'
+        $output = @(& $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe `
+            -SurveyApiDirectory $SurveyApiDirectory -KeepDatabase 2>&1)
+        $databaseProbeExitCode = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = 'Stop' }
+    if ($databaseProbeExitCode -ne 0) {
+        $output | ForEach-Object { Write-Output $_.ToString() }
+        throw "Synthetic database probe failed ($databaseProbeExitCode)."
     }
     $databaseMatch = [regex]::Match(($output -join "`n"),
         '(?m)^Synthetic database retained: (EpiSurveyApiSynthetic_([0-9a-fA-F]{12})) on \((localdb)\)\\(EpiSurveyApiTest_\2)\s*$')

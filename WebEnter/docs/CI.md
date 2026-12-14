@@ -54,6 +54,8 @@ the 168-test Web Enter unit baseline, and checks the published package and
 precompiled Razor views. It then runs offline Edge smokes against the published
 Report, desktop, and mobile layouts, followed by synthetic WCF/MVC validation
 using an isolated LocalDB database and temporary HTTPS certificate.
+LocalDB creation retries up to three times, logs native errors, and checks for
+an incomplete instance after each failure. Cleanup failures stop the probe.
 The configuration guard checks both MVC and external WCF host settings.
 Hosted Playwright runs the same sign-in, forms list, desktop save/reload,
 unsaved-change and email-validation dialogs, related-record navigation,
@@ -78,6 +80,7 @@ SqlPackage, IIS Express, Edge, and Node.js available:
 .\eng\Invoke-WebEnterTestBaseline.ps1
 $site = .\eng\Test-WebEnterViewPackage.ps1 -IncludeWcf
 .\eng\tests\Test-WebEnterConfigTemplate.ps1
+.\eng\tests\Test-IsolatedLocalDb.ps1
 Push-Location .\eng\browser-tests
 npm ci --ignore-scripts
 Pop-Location

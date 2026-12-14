@@ -17,6 +17,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or
 $eng = $PSScriptRoot
 $webEnter = Split-Path $eng -Parent
 $root = Split-Path $webEnter -Parent
+& (Join-Path $eng 'tests\Test-IsolatedLocalDb.ps1')
 if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
 if ([string]::IsNullOrWhiteSpace($DatabaseDirectory)) { $DatabaseDirectory = Join-Path $root 'Database' }
 $artifacts = Join-Path $webEnter 'artifacts'
