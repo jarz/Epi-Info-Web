@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('SurveyApi', 'WebSurvey', 'WebEnter')]
+    [ValidateSet('SurveyApi', 'WebEnter')]
     [string]$Product,
 
     [ValidateRange(1024, 65535)]

@@ -63,6 +63,12 @@ mobile survey, and Report checks in both external (`/mvc`) and integrated
 (`/integrated`) service modes. A failed WCF forms lookup must return a typed
 fault rather than a successful empty list.
 
+The Web Enter-only hosted probe keeps provisioning and cleanup in
+`eng\Invoke-WebHostedWcfProbe.ps1`. It dot-sources fixtures, MVC checks and
+sign-in/browser stages from `eng\hosted\`. The exhaustive runner uses
+`-EnvironmentOnly`, `-SkipBrowserProbe` and `-SuiteScript` to host its
+baseline and current suites without running the synthetic assertions first.
+
 The workflow also restores and tests the Report frontend assets. It uses
 read-only repository permissions and uploads no generated configuration,
 credentials, databases, hosted packages, or logs. The synthetic checks do not
