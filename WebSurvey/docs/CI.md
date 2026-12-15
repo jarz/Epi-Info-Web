@@ -45,9 +45,15 @@ exactly two inserted surveys with no new responses. On V1-V4, related
 publishing rejects an unknown organization, missing root/child name, missing
 or duplicate view, nonpositive view ID, missing root view, or missing field type without changing
 survey or response rows. Related republishing rejects an unnamed child,
-missing/duplicate view, nonpositive view ID or missing field type unchanged. These checks do not
-prove rollback after a database failure during a multi-view write. An
-independent query checks the single-view returned ID,
+missing/duplicate view, nonpositive view ID or missing field type unchanged.
+For V1-V4, injected child and source-table write failures roll back survey,
+response, source and datasource rows for both ordinary and SQL-project
+publishing and republishing. Disabled enlistment in either connection is
+rejected unchanged. SQL-project checks verify one datasource per new survey,
+updated connection metadata, and updating legacy duplicate datasource rows.
+Source tables are tested both with and without the `AllowUpdate` column.
+These synthetic checks do not establish every database failure mode,
+distributed-transaction configuration or deployment. An independent query checks the single-view returned ID,
 persisted survey fields, organization and template, and verifies that the
 rejected request inserted nothing. The probe then seeds a synthetic response,
 republishes the survey through V1-V4, and checks that its ID and response data

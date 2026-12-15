@@ -1,6 +1,8 @@
 ﻿using System.Configuration;
 using System;
 using Epi.Web.Common.Security;
+using System.Data.Entity.Core.EntityClient;
+using System.Data.SqlClient;
 
 namespace Epi.Web.EF
 {
@@ -51,6 +53,16 @@ namespace Epi.Web.EF
 
            
             return ConnectionObj;
+        }
+        internal static void ValidatePublicationTransactionEnlistment()
+        {
+            var entity = new EntityConnectionStringBuilder(_connectionString);
+            var entitySql = new SqlConnectionStringBuilder(entity.ProviderConnectionString);
+            var adoSql = new SqlConnectionStringBuilder(_ADOConnectionString);
+            if (!entitySql.Enlist || !adoSql.Enlist)
+            {
+                throw new InvalidOperationException("Related publishing requires transaction enlistment in both EIWSEntities and EIWSADO connection strings.");
+            }
         }
         //public static Epi.Web.EF.SurveyMetaData CreateSurveyMetaData()
         //{

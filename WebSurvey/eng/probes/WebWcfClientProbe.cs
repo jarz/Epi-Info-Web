@@ -32,18 +32,26 @@ internal static class WebWcfClientProbe
         if ((args.Length != 7 && args.Length != 8 &&
              !(args.Length == 9 && (args[8] == "reject-republish" || args[8] == "disabled-republish" ||
                                     args[8] == "missing-republish" || args[8] == "foreign-republish" ||
-                                    args[8] == "foreign-related-republish")) &&
+                                    args[8] == "foreign-related-republish" || args[8] == "legacy-source-update")) &&
              !(args.Length == 10 && (args[8] == "related-republish" || args[8] == "mixed-related-republish" ||
                                     args[8] == "version-republish" || args[8] == "version-disabled-republish" ||
                                     args[8] == "version-missing-republish" || args[8] == "version-foreign-republish" ||
                                     args[8] == "version-foreign-related-republish")) &&
-             !(args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-invalid" ||
+             !(args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-sql" ||
+                                    args[7] == "related-publish-sql-db-failure" || args[7] == "related-publish-sql-source-failure" ||
+                                    args[7] == "related-publish-invalid" ||
                                     args[7] == "related-publish-missing-name" || args[7] == "related-publish-missing-child-name" ||
                                     args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
                                     args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
-                                    args[7] == "related-publish-invalid-view-id")) &&
-             !(args.Length == 11 && (args[8] == "related-republish" || args[8] == "mixed-related-republish" ||
-                                    args[8] == "related-republish-invalid-child" || args[8] == "related-republish-invalid-structure"))) ||
+                                    args[7] == "related-publish-invalid-view-id" || args[7] == "related-publish-db-failure" ||
+                                    args[7] == "related-publish-source-failure" ||
+                                    args[7] == "related-publish-no-entity-enlist" || args[7] == "related-publish-no-ado-enlist")) &&
+             !(args.Length == 11 && (args[8] == "related-republish" || args[8] == "related-republish-sql" ||
+                                    args[8] == "related-republish-sql-db-failure" || args[8] == "related-republish-sql-source-failure" ||
+                                    args[8] == "mixed-related-republish" ||
+                                    args[8] == "related-republish-invalid-child" || args[8] == "related-republish-invalid-structure" ||
+                                    args[8] == "related-republish-db-failure" || args[8] == "related-republish-source-failure" ||
+                                    args[8] == "related-republish-no-entity-enlist" || args[8] == "related-republish-no-ado-enlist"))) ||
             !int.TryParse(args[3], out port))
         {
             Console.Error.WriteLine("Expected survey/response IDs, certificate thumbprint, port, organization/publisher keys, admin key, and optional republish ID, mode and template.");
@@ -73,11 +81,20 @@ internal static class WebWcfClientProbe
 #if !WEB_ENTER
             if (args.Length >= 8)
             {
-                if (args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-invalid" ||
+                if (args.Length == 9 && args[8] == "legacy-source-update")
+                {
+                    VerifyLegacySourceUpdate(key, args[7]);
+                    return 0;
+                }
+                if (args.Length == 10 && (args[7] == "related-publish" || args[7] == "related-publish-sql" ||
+                                          args[7] == "related-publish-sql-db-failure" || args[7] == "related-publish-sql-source-failure" ||
+                                          args[7] == "related-publish-invalid" ||
                                           args[7] == "related-publish-missing-name" || args[7] == "related-publish-missing-child-name" ||
                                           args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
                                           args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
-                                          args[7] == "related-publish-invalid-view-id"))
+                                          args[7] == "related-publish-invalid-view-id" || args[7] == "related-publish-db-failure" ||
+                                          args[7] == "related-publish-source-failure" ||
+                                          args[7] == "related-publish-no-entity-enlist" || args[7] == "related-publish-no-ado-enlist"))
                 {
                     switch (args[9])
                     {
@@ -210,6 +227,13 @@ internal static class WebWcfClientProbe
 #endif
             return 0;
         }
+#if !WEB_ENTER
+        catch (FaultException<Epi.Web.Common.Exception.CustomFaultException> ex)
+        {
+            Console.Error.WriteLine("ManagerService fault: " + ex.Detail.CustomMessage);
+            return 1;
+        }
+#endif
         catch (Exception ex)
         {
             Console.Error.WriteLine(ex);
@@ -276,20 +300,39 @@ internal static class WebWcfClientProbe
         where TContract : class, IManagerService
     {
         var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
-        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/" + servicePath);
+        var endpoint = new EndpointAddress("https://localhost:" + port + ManagerApplication(mode) + servicePath);
         var request = CreatePublishRequest(organizationKey, publisherKey);
         request.SurveyInfo.SurveyName = "Synthetic fresh related " + version;
         request.SurveyInfo.XML = System.IO.File.ReadAllText(templatePath);
+        if (mode.StartsWith("related-publish-sql", StringComparison.Ordinal))
+        {
+            request.SurveyInfo.IsSqlProject = true;
+            request.SurveyInfo.DBConnectionString = "Data Source=synthetic.invalid;Initial Catalog=SyntheticPublished;Integrated Security=True";
+        }
         if (mode == "related-publish-invalid")
             request.SurveyInfo.OrganizationKey = Guid.NewGuid();
         else if (mode == "related-publish-missing-name")
             request.SurveyInfo.SurveyName = "";
+        if (mode.EndsWith("-no-entity-enlist") || mode.EndsWith("-no-ado-enlist"))
+        {
+            VerifyEnlistmentFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.PublishSurvey(request)));
+            return;
+        }
+        if (mode.EndsWith("-source-failure", StringComparison.Ordinal))
+        {
+            VerifySourceFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.PublishSurvey(request)));
+            return;
+        }
         var result = InvokeManager<TContract, PublishResponse>(
             binding, endpoint, sharedKey, service => service.PublishSurvey(request));
-        if (mode != "related-publish")
+        if (mode != "related-publish" && mode != "related-publish-sql")
         {
             string expectedStatus = mode == "related-publish-invalid"
                 ? "Organization Key is invalid."
+                : mode.EndsWith("-db-failure", StringComparison.Ordinal)
+                    ? "An Error has occurred while publishing your survey."
                 : mode == "related-publish-missing-view" || mode == "related-publish-duplicate-view" ||
                   mode == "related-publish-missing-root" || mode == "related-publish-missing-field-type" ||
                   mode == "related-publish-invalid-view-id"
@@ -382,12 +425,29 @@ internal static class WebWcfClientProbe
         where TContract : class, IManagerService
     {
         var binding = new BasicHttpBinding(BasicHttpSecurityMode.Transport);
-        var endpoint = new EndpointAddress("https://localhost:" + port + "/mvc/" + servicePath);
+        var endpoint = new EndpointAddress("https://localhost:" + port + ManagerApplication(mode) + servicePath);
         var request = CreatePublishRequest(organizationKey, publisherKey);
         request.SurveyInfo.SurveyId = surveyId;
         request.SurveyInfo.SurveyName = "Synthetic related republish " + version;
         request.SurveyInfo.IntroductionText = "Related republish verified " + version;
         request.SurveyInfo.XML = System.IO.File.ReadAllText(templatePath);
+        if (mode.StartsWith("related-republish-sql", StringComparison.Ordinal))
+        {
+            request.SurveyInfo.IsSqlProject = true;
+            request.SurveyInfo.DBConnectionString = "Data Source=synthetic.invalid;Initial Catalog=SyntheticRepublished;Integrated Security=True";
+        }
+        if (mode.EndsWith("-no-entity-enlist") || mode.EndsWith("-no-ado-enlist"))
+        {
+            VerifyEnlistmentFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.RePublishSurvey(request)));
+            return;
+        }
+        if (mode.EndsWith("-source-failure", StringComparison.Ordinal))
+        {
+            VerifySourceFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.RePublishSurvey(request)));
+            return;
+        }
         var result = InvokeManager<TContract, PublishResponse>(
             binding, endpoint, sharedKey, service => service.RePublishSurvey(request));
         if (mode == "mixed-related-republish")
@@ -402,6 +462,12 @@ internal static class WebWcfClientProbe
                 result.PublishInfo.StatusText != "One or more survey required fields are missing values.")
                 throw new InvalidOperationException("Republishing a hierarchy with an unnamed child was not rejected.");
         }
+        else if (mode.EndsWith("-db-failure", StringComparison.Ordinal))
+        {
+            if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
+                result.PublishInfo.StatusText != "An Error has occurred while publishing your survey.")
+                throw new InvalidOperationException("Republishing did not report the injected database failure.");
+        }
         else if (mode == "related-republish-invalid-structure")
         {
             if (result == null || result.PublishInfo == null || result.PublishInfo.IsPulished ||
@@ -413,6 +479,83 @@ internal static class WebWcfClientProbe
                  !result.PublishInfo.URL.EndsWith(surveyId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Republishing the same-organization hierarchy failed.");
         Console.WriteLine("PASS: hosted ManagerService " + version + " " + mode);
+    }
+
+    private static void VerifySourceFailure(Action publish)
+    {
+        try
+        {
+            publish();
+        }
+        catch (FaultException<Epi.Web.Common.Exception.CustomFaultException> ex)
+        {
+            if (ex.Detail != null && ex.Detail.CustomMessage != null &&
+                ex.Detail.CustomMessage.Contains("Synthetic source write failure"))
+            {
+                Console.WriteLine("PASS: hosted ManagerService reports the injected source write failure");
+                return;
+            }
+            throw;
+        }
+        throw new InvalidOperationException("The injected source write failure was not reported.");
+    }
+
+    private static void VerifyLegacySourceUpdate(string key, string surveyId)
+    {
+        var client = new AuthenticatedClient("SyntheticDataService", key);
+        try
+        {
+            foreach (bool updateStatus in new[] { false, true })
+            {
+                var request = new SourceTablesRequest
+                {
+                    SurveyId = surveyId,
+                    List = new List<Epi.Web.Common.DTO.SourceTableDTO>
+                    {
+                        new Epi.Web.Common.DTO.SourceTableDTO
+                        {
+                            TableName = "SyntheticPublicationSource",
+                            TableXml = "<SourceTable TableName=\"SyntheticPublicationSource\" />",
+                            AllowUpdate = true,
+                            UpdateStatus = updateStatus
+                        }
+                    }
+                };
+                if (client.UpdateSourceTable(request))
+                    throw new InvalidOperationException("A legacy source table update reported success without permission support.");
+            }
+            client.Close();
+        }
+        finally
+        {
+            if (client.State != CommunicationState.Closed) client.Abort();
+        }
+        Console.WriteLine("PASS: direct legacy source updates report unsupported permissions");
+    }
+
+    private static string ManagerApplication(string mode)
+    {
+        return mode.EndsWith("-no-entity-enlist") ? "/no-entity-enlist/"
+            : mode.EndsWith("-no-ado-enlist") ? "/no-ado-enlist/" : "/mvc/";
+    }
+
+    private static void VerifyEnlistmentFailure(Action publish)
+    {
+        try
+        {
+            publish();
+        }
+        catch (FaultException<Epi.Web.Common.Exception.CustomFaultException> ex)
+        {
+            if (ex.Detail != null && ex.Detail.CustomMessage != null &&
+                ex.Detail.CustomMessage.Contains("Related publishing requires transaction enlistment"))
+            {
+                Console.WriteLine("PASS: hosted ManagerService rejects disabled transaction enlistment");
+                return;
+            }
+            throw;
+        }
+        throw new InvalidOperationException("Disabled transaction enlistment was not rejected.");
     }
 
     private static void VerifyDataServiceSurveyAnswer(

@@ -571,6 +571,35 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     }
     $integratedConfig.Save((Join-Path $integratedSite 'Web.config'))
 
+    $applications = @(@('/mvc', $mvcSite), @('/integrated', $integratedSite))
+    if (-not $isEnter) {
+        $unenlistedAdo = "$ado;Enlist=False"
+        $unenlistedEntity = 'metadata=res://*/Epi.Web.Model.csdl|res://*/Epi.Web.Model.ssdl|res://*/Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $unenlistedAdo + '"'
+        foreach ($variant in @(
+            @{ Path = '/no-entity-enlist'; Setting = $entityName; Value = $unenlistedEntity },
+            @{ Path = '/no-ado-enlist'; Setting = $adoName; Value = $unenlistedAdo }
+        )) {
+            $variantSite = Join-Path $work $variant.Path.TrimStart('/')
+            Copy-Item -LiteralPath $mvcSite -Destination $variantSite -Recurse
+            $variantConfig = New-Object System.Xml.XmlDocument
+            $variantConfig.Load((Join-Path $variantSite 'Web.config'))
+            $variantConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($variant.Setting)']")
+            $variantConnection.SetAttribute('connectionString', $crypto::Encrypt($variant.Value, $keys))
+            $removeConnection = $variantConfig.CreateElement('remove')
+            $removeConnection.SetAttribute('name', $variant.Setting)
+            [void]$variantConnection.ParentNode.InsertBefore($removeConnection, $variantConnection)
+            foreach ($pair in @(@($entityName, $entity), @($adoName, $ado))) {
+                $expectedConnection = if ($pair[0] -eq $variant.Setting) { $variant.Value } else { $pair[1] }
+                $encryptedConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']").GetAttribute('connectionString')
+                if ($crypto::Decrypt($encryptedConnection, $keys) -cne $expectedConnection) {
+                    throw "Synthetic $($variant.Path) connection configuration is invalid."
+                }
+            }
+            $variantConfig.Save((Join-Path $variantSite 'Web.config'))
+            $applications += ,@($variant.Path, $variantSite)
+        }
+    }
+
     $listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
     $listener.Start()
     $httpPort = $listener.LocalEndpoint.Port
@@ -581,7 +610,7 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     if (-not $siteNode) { throw 'IIS Express applicationHost template contains no site node.' }
     $siteNode.SetAttribute('name', 'SyntheticWebWcf')
     $siteNode.SelectSingleNode('application/virtualDirectory').SetAttribute('physicalPath', $site)
-    foreach ($application in @(@('/mvc', $mvcSite), @('/integrated', $integratedSite))) {
+    foreach ($application in $applications) {
         $mvcApplication = $apphost.CreateElement('application')
         $mvcApplication.SetAttribute('path', $application[0])
         $mvcDirectory = $apphost.CreateElement('virtualDirectory')
@@ -1558,6 +1587,10 @@ WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
         $combinedTemplate = $relatedTemplate.Clone()
         $combinedProject = $combinedTemplate.SelectSingleNode('/Template/Project')
         [void]$combinedProject.AppendChild($combinedTemplate.ImportNode($childView, $true))
+        $publicationSource = $combinedTemplate.CreateElement('SourceTable')
+        $publicationSource.SetAttribute('TableName', 'SyntheticPublicationSource')
+        $publicationSource.InnerXml = '<Item SyntheticPublicationSource="synthetic" />'
+        [void]$combinedTemplate.DocumentElement.AppendChild($publicationSource)
         $relatedRepublishTemplate = Join-Path $work 'related-republish.xml'
         $combinedTemplate.Save($relatedRepublishTemplate)
         $invalidChildTemplate = $combinedTemplate.Clone()
@@ -1611,15 +1644,20 @@ SELECT CONVERT(nvarchar(max), (
     SELECT * FROM dbo.SurveyMetaData ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
 )), CONVERT(nvarchar(max), (
     SELECT * FROM dbo.SurveyResponse ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-));
+)), CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.SourceTables ORDER BY FormId, SourceTableName FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), COALESCE(CONVERT(nvarchar(max), (
+    SELECT * FROM dbo.EIDatasource ORDER BY DatasourceID FOR XML RAW, ELEMENTS XSINIL, TYPE
+)), N'')
+;
 '@
             $readPublicationSnapshot = {
                 $reader = $publicationSnapshotCommand.ExecuteReader()
                 try {
-                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
+                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1) -or $reader.IsDBNull(2)) {
                         throw 'Could not snapshot the synthetic surveys and responses.'
                     }
-                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1) }
+                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1); Sources = $reader.GetString(2); Datasources = $reader.GetString(3) }
                 }
                 finally { $reader.Dispose() }
             }
@@ -1639,7 +1677,9 @@ SELECT CONVERT(nvarchar(max), (
                     $rejectedExitCode = $LASTEXITCODE
                     $afterRejectedPublish = & $readPublicationSnapshot
                     if (-not [string]::Equals($beforeRejectedPublish.Surveys, $afterRejectedPublish.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeRejectedPublish.Responses, $afterRejectedPublish.Responses, [StringComparison]::Ordinal)) {
+                        -not [string]::Equals($beforeRejectedPublish.Responses, $afterRejectedPublish.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeRejectedPublish.Sources, $afterRejectedPublish.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeRejectedPublish.Datasources, $afterRejectedPublish.Datasources, [StringComparison]::Ordinal)) {
                         throw "ManagerService V$version rejected related publishing ($($rejection.Mode)) changed survey or response rows."
                     }
                     if ($rejectedExitCode -ne 0) { throw "ManagerService V$version related publishing rejection ($($rejection.Mode)) failed ($rejectedExitCode)." }
@@ -1672,6 +1712,9 @@ WHERE parent.SurveyId = @rootId AND parent.ParentId IS NULL AND parent.ViewId = 
   AND child.SurveyId = @childId AND child.ViewId = 2 AND child.SurveyName = 'SyntheticChild'
   AND child.UserPublishKey = @publisherKey
   AND child.TemplateXML.exist('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="ChildQuestion"]') = 1
+  AND EXISTS (SELECT 1 FROM dbo.SourceTables WHERE FormId = @rootId
+              AND SourceTableName = 'SyntheticPublicationSource'
+              AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1)
   AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @rootId) = 1;
 '@
                 [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
@@ -1682,6 +1725,243 @@ WHERE parent.SurveyId = @rootId AND parent.ParentId IS NULL AND parent.ViewId = 
                 if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related publishing persisted an unexpected hierarchy." }
                 Write-Output "PASS: ManagerService V$version persisted the related survey IDs, templates, organization and relationship"
             }
+            $sqlRootIds = @{}
+            foreach ($version in @('1', '2', '3', '4')) {
+                $sqlOutput = @(& $client @clientArguments 'related-publish-sql' $relatedRepublishTemplate $version)
+                $sqlExitCode = $LASTEXITCODE
+                $sqlOutput | ForEach-Object { Write-Output $_ }
+                if ($sqlExitCode -ne 0) { throw "ManagerService V$version SQL-project related publishing failed." }
+                $sqlRootId = [guid](($sqlOutput | Where-Object { $_ -match '^RELATED_ROOT_ID=' }) -replace '^RELATED_ROOT_ID=', '')
+                $sqlChildId = [guid](($sqlOutput | Where-Object { $_ -match '^RELATED_CHILD_ID=' }) -replace '^RELATED_CHILD_ID=', '')
+                $sqlRootIds[$version] = $sqlRootId
+                $sqlCheck = $connection.CreateCommand()
+                $sqlCheck.CommandText = @'
+SELECT COUNT(*) FROM dbo.EIDatasource
+WHERE SurveyId IN (@rootId, @childId) AND InitialCatalog = @catalog AND DatasourceServerName = 'synthetic.invalid';
+'@
+                [void]$sqlCheck.Parameters.AddWithValue('@rootId', $sqlRootId)
+                [void]$sqlCheck.Parameters.AddWithValue('@childId', $sqlChildId)
+                [void]$sqlCheck.Parameters.AddWithValue('@catalog', 'SyntheticPublished')
+                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL publishing did not create exactly one datasource per survey." }
+                & $client @clientArguments $sqlRootId.ToString('D') 'related-republish-sql' $relatedRepublishTemplate $version
+                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version SQL-project related republishing failed." }
+                $sqlCheck.Parameters['@catalog'].Value = 'SyntheticRepublished'
+                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL republishing did not update both datasources." }
+                $sqlCheck.CommandText = 'SELECT COUNT(*) FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId);'
+                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL republishing duplicated datasources." }
+                Write-Output "PASS: ManagerService V$version publishes and republishes one datasource per related survey"
+                if ($version -eq '1') {
+                    $legacyDatasource = $connection.CreateCommand()
+                    $legacyDatasource.CommandText = @'
+INSERT dbo.EIDatasource (DatasourceServerName, DatabaseType, InitialCatalog, PersistSecurityInfo, SurveyId, DatabaseUserID, Password)
+SELECT DatasourceServerName, DatabaseType, 'SyntheticLegacy', PersistSecurityInfo, SurveyId, DatabaseUserID, Password
+FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId);
+'@
+                    [void]$legacyDatasource.Parameters.AddWithValue('@rootId', $sqlRootId)
+                    [void]$legacyDatasource.Parameters.AddWithValue('@childId', $sqlChildId)
+                    if ($legacyDatasource.ExecuteNonQuery() -ne 2) { throw 'Could not seed legacy duplicate datasources.' }
+                    & $client @clientArguments $sqlRootId.ToString('D') 'related-republish-sql' $relatedRepublishTemplate $version
+                    if ($LASTEXITCODE -ne 0) { throw 'SQL republishing with legacy duplicate datasources failed.' }
+                    $sqlCheck.CommandText = @'
+SELECT COUNT(*) FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId) AND InitialCatalog = @catalog;
+'@
+                    if ([int]$sqlCheck.ExecuteScalar() -ne 4) { throw 'SQL republishing did not update legacy duplicate datasources.' }
+                    Write-Output 'PASS: related SQL republish updates existing legacy duplicate datasources'
+                }
+            }
+            $legacySourceTemplate = $combinedTemplate.Clone()
+            $legacySourceTemplate.SelectSingleNode('/Template/SourceTable/Item').SetAttribute('SyntheticPublicationSource', 'changed')
+            $legacySourceTemplatePath = Join-Path $work 'related-republish-legacy-source.xml'
+            $legacySourceTemplate.Save($legacySourceTemplatePath)
+            & $client @clientArguments $freshRootId.ToString('D') 'related-republish' $legacySourceTemplatePath '1'
+            if ($LASTEXITCODE -ne 0) { throw 'Related republish failed with the legacy source-table schema.' }
+            $legacySourceCheck = $connection.CreateCommand()
+            $legacySourceCheck.CommandText = @'
+SELECT COUNT(*) FROM dbo.SourceTables
+WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource'
+  AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1;
+'@
+            [void]$legacySourceCheck.Parameters.AddWithValue('@rootId', $freshRootId)
+            if ([int]$legacySourceCheck.ExecuteScalar() -ne 1) { throw 'Legacy source-table update was not read-only.' }
+            & $client @clientArguments $freshRootId.ToString('D') 'legacy-source-update'
+            if ($LASTEXITCODE -ne 0 -or [int]$legacySourceCheck.ExecuteScalar() -ne 1) {
+                throw 'Direct updates to a legacy source table were not rejected unchanged.'
+            }
+            Write-Output 'PASS: legacy source tables without update permissions remain unchanged on republish'
+            foreach ($version in @('1', '2', '3', '4')) {
+                foreach ($setting in @('entity', 'ado')) {
+                    $beforeFailure = & $readPublicationSnapshot
+                    & $client @clientArguments "related-publish-no-$setting-enlist" $relatedRepublishTemplate $version
+                    $publishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($publishExitCode -ne 0 -or
+                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version did not reject disabled $setting enlistment without writing."
+                    }
+                    & $client @clientArguments $relatedRootId.ToString('D') "related-republish-no-$setting-enlist" $relatedRepublishTemplate $version
+                    $republishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($republishExitCode -ne 0) {
+                        throw "ManagerService V$version did not reject disabled $setting transaction enlistment."
+                    }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version changed data with disabled $setting transaction enlistment."
+                    }
+                }
+            }
+            $failureTrigger = $connection.CreateCommand()
+            $failureTrigger.CommandText = @'
+CREATE TRIGGER dbo.ProbeRejectRelatedChild ON dbo.SurveyMetaData
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted WHERE ViewId = 2 AND SurveyName = 'SyntheticChild')
+        THROW 51000, 'Synthetic child write failure', 1;
+END;
+'@
+            [void]$failureTrigger.ExecuteNonQuery()
+            try {
+                foreach ($version in @('1', '2', '3', '4')) {
+                    $beforeFailure = & $readPublicationSnapshot
+                    & $client @clientArguments 'related-publish-db-failure' $relatedRepublishTemplate $version
+                    $failureExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected publish failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial data after related publish failed."
+                    }
+                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-db-failure' $relatedRepublishTemplate $version
+                    $failureExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected republish failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial data after related republish failed."
+                    }
+                    & $client @clientArguments 'related-publish-sql-db-failure' $relatedRepublishTemplate $version
+                    $sqlPublishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($sqlPublishExitCode -ne 0 -or
+                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial SQL-project data after child publish failure."
+                    }
+                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-db-failure' $relatedRepublishTemplate $version
+                    $sqlRepublishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($sqlRepublishExitCode -ne 0) { throw "ManagerService V$version did not report an injected SQL-project child republish failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial SQL-project data after child failure."
+                    }
+                    Write-Output "PASS: ManagerService V$version rolls back a failed child publish and republish"
+                }
+            }
+            finally {
+                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectRelatedChild;'
+                [void]$failureTrigger.ExecuteNonQuery()
+            }
+            $sourceSetup = $connection.CreateCommand()
+            $sourceSetup.CommandText = 'ALTER TABLE dbo.SourceTables ADD AllowUpdate bit NULL;'
+            [void]$sourceSetup.ExecuteNonQuery()
+            $sourceSetup.CommandText = "UPDATE dbo.SourceTables SET AllowUpdate = 1 WHERE SourceTableName = 'SyntheticPublicationSource';"
+            [void]$sourceSetup.ExecuteNonQuery()
+            $sourceSetup.CommandText = @'
+INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml, AllowUpdate)
+VALUES ('SyntheticPublicationSource', @rootId,
+        '<SourceTable TableName="SyntheticPublicationSource"><Item SyntheticPublicationSource="before"/></SourceTable>', 1);
+'@
+            [void]$sourceSetup.Parameters.AddWithValue('@rootId', $relatedRootId)
+            [void]$sourceSetup.ExecuteNonQuery()
+            $failureTrigger.CommandText = @'
+CREATE TRIGGER dbo.ProbeRejectSourceWrite ON dbo.SourceTables
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted WHERE SourceTableName = 'SyntheticPublicationSource')
+        THROW 51001, 'Synthetic source write failure', 1;
+END;
+'@
+            [void]$failureTrigger.ExecuteNonQuery()
+            try {
+                foreach ($version in @('1', '2', '3', '4')) {
+                    $beforeFailure = & $readPublicationSnapshot
+                    & $client @clientArguments 'related-publish-source-failure' $relatedRepublishTemplate $version
+                    $failureExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected source insert failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial data after related publish source failure."
+                    }
+                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-source-failure' $relatedRepublishTemplate $version
+                    $failureExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected source update failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial data after related republish source failure."
+                    }
+                    & $client @clientArguments 'related-publish-sql-source-failure' $relatedRepublishTemplate $version
+                    $sqlPublishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($sqlPublishExitCode -ne 0 -or
+                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial SQL-project data after source insert failure."
+                    }
+                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-source-failure' $relatedRepublishTemplate $version
+                    $sqlRepublishExitCode = $LASTEXITCODE
+                    $afterFailure = & $readPublicationSnapshot
+                    if ($sqlRepublishExitCode -ne 0) { throw "ManagerService V$version did not report an injected SQL-project source update failure." }
+                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
+                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
+                        throw "ManagerService V$version left partial SQL-project data after source failure."
+                    }
+                    Write-Output "PASS: ManagerService V$version rolls back a failed source insert and update"
+                }
+            }
+            finally {
+                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectSourceWrite;'
+                [void]$failureTrigger.ExecuteNonQuery()
+            }
+            $legacySourceCheck.CommandText = @'
+UPDATE dbo.SourceTables SET AllowUpdate = 0
+WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource';
+'@
+            [void]$legacySourceCheck.ExecuteNonQuery()
+            & $client @clientArguments $freshRootId.ToString('D') 'related-republish' $legacySourceTemplatePath '1'
+            if ($LASTEXITCODE -ne 0) { throw 'Related republish failed with a read-only source table.' }
+            $legacySourceCheck.CommandText = @'
+SELECT COUNT(*) FROM dbo.SourceTables
+WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource' AND AllowUpdate = 0
+  AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1;
+'@
+            if ([int]$legacySourceCheck.ExecuteScalar() -ne 1) { throw 'Read-only source table changed on republish.' }
+            Write-Output 'PASS: source tables with updates disabled remain unchanged on republish'
             $command = $connection.CreateCommand()
             $command.CommandText = @'
 UPDATE dbo.SurveyMetaData SET OrganizationId =
@@ -1776,7 +2056,10 @@ JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.Orga
 WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId
   AND parent.SurveyName = @surveyName
   AND parent.IntroductionText = @introduction
-  AND child.IntroductionText = @introduction;
+  AND child.IntroductionText = @introduction
+  AND EXISTS (SELECT 1 FROM dbo.SourceTables WHERE FormId = @parentId
+              AND SourceTableName = 'SyntheticPublicationSource' AND AllowUpdate = 1
+              AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1);
 '@
                 [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
                 [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)

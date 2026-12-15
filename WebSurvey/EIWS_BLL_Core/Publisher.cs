@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Data.SqlClient;
 using System.Xml.XPath;
+using System.Transactions;
 
 namespace Epi.Web.BLL
 {
@@ -45,7 +46,7 @@ namespace Epi.Web.BLL
 
             if (IsRelatedForm(pRequestMessage.XML))
             {
-                result = PublishRelatedFormSurvey(pRequestMessage);
+                result = ExecuteRelatedPublication(() => PublishRelatedFormSurvey(pRequestMessage));
             }
             else
             {
@@ -78,9 +79,23 @@ namespace Epi.Web.BLL
                 {
                     return new SurveyRequestResultBO { IsPulished = false, URL = "", StatusText = "Organization Key is invalid." };
                 }
-                return RePublishRelatedFormSurvey(pRequestMessage, hierarchy);
+                return ExecuteRelatedPublication(() => RePublishRelatedFormSurvey(pRequestMessage, hierarchy));
             }
             return RePublish(pRequestMessage);
+        }
+        private SurveyRequestResultBO ExecuteRelatedPublication(Func<SurveyRequestResultBO> publish)
+        {
+            SurveyInfoDao.ValidatePublicationTransactionEnlistment();
+            var options = new TransactionOptions { IsolationLevel = IsolationLevel.ReadCommitted };
+            using (var transaction = new TransactionScope(TransactionScopeOption.Required, options))
+            {
+                var result = publish();
+                if (result.IsPulished)
+                {
+                    transaction.Complete();
+                }
+                return result;
+            }
         }
         private SurveyRequestResultBO Publish(SurveyInfoBO pRequestMessage)
         {
@@ -863,12 +878,13 @@ namespace Epi.Web.BLL
                 //  Xelement.ToString()
                 string SourcetableName = Xelement.Attribute("TableName").Value;
 
-                this.SurveyInfoDao.UpdateSourceTable(Xelement.ToString(), SourcetableName, FormId,   UpdateStatus,   AllowUpdate);
-
-                var Table = SourceTables.Where(x => x.TableName == SourcetableName);
-                if (Table.Count() > 0)
+                var Table = SourceTables.FirstOrDefault(x => x.TableName == SourcetableName);
+                if (Table != null)
                 {
-                    this.SurveyInfoDao.UpdateSourceTable(Xelement.ToString(), SourcetableName, FormId,   UpdateStatus,   AllowUpdate);
+                    if (UpdateStatus || Table.AllowUpdate)
+                    {
+                        this.SurveyInfoDao.UpdateSourceTable(Xelement.ToString(), SourcetableName, FormId, UpdateStatus, AllowUpdate);
+                    }
                 }
                 else
                 {

@@ -704,9 +704,6 @@ namespace Epi.Web.EF
               
                using (var Context = DataObjectFactory.CreateContext())
                    { 
-                   Context.usp_AddDatasource(ConnectionString.DatasourceServerName, ConnectionString.DatabaseType, ConnectionString.InitialCatalog, ConnectionString.PersistSecurityInfo, ConnectionString.DatabaseUserID, ConnectionString.SurveyId, ConnectionString.Password);
-
-                    //Context.SaveChanges();
                     Context.EIDatasources.Add(Mapper.Map(ConnectionString));
                     Context.SaveChanges();
                 }
@@ -725,14 +722,20 @@ namespace Epi.Web.EF
 
                 using (var Context = DataObjectFactory.CreateContext())
                 {
-                    var Query = from DataSource in Context.EIDatasources
-                                where DataSource.SurveyId == ConnectionString.SurveyId
-                                select DataSource;
-
-                    var DataRow = Query.Single();
-                    DataRow = Mapper.Map(ConnectionString);
-
-                    
+                    var rows = Context.EIDatasources.Where(row => row.SurveyId == ConnectionString.SurveyId).ToList();
+                    if (rows.Count == 0)
+                    {
+                        throw new InvalidOperationException("The survey datasource was not found.");
+                    }
+                    foreach (var row in rows)
+                    {
+                        row.DatasourceServerName = ConnectionString.DatasourceServerName;
+                        row.DatabaseType = ConnectionString.DatabaseType;
+                        row.InitialCatalog = ConnectionString.InitialCatalog;
+                        row.PersistSecurityInfo = ConnectionString.PersistSecurityInfo;
+                        row.DatabaseUserID = ConnectionString.DatabaseUserID;
+                        row.Password = ConnectionString.Password;
+                    }
 
                     Context.SaveChanges();
 
@@ -756,6 +759,10 @@ namespace Epi.Web.EF
             //    pRequestMessage.IsSqlProject = false;
             //}
         }
+        public void ValidatePublicationTransactionEnlistment()
+        {
+            DataObjectFactory.ValidatePublicationTransactionEnlistment();
+        }
        public void InsertSourceTable(string SourcetableXml, string SourcetableName, string FormId)
        {
 
@@ -774,7 +781,15 @@ namespace Epi.Web.EF
 
 
 
-                SqlCommand Command = new SqlCommand("INSERT INTO Sourcetables VALUES(@SourceTableName , @FormId ,@SourcetableXml,@AllowUpdate)", Connection);
+                bool hasAllowUpdate;
+                using (var schemaCommand = new SqlCommand("SELECT COL_LENGTH('dbo.SourceTables', 'AllowUpdate')", Connection))
+                {
+                    hasAllowUpdate = schemaCommand.ExecuteScalar() != DBNull.Value;
+                }
+                string columns = hasAllowUpdate
+                    ? "(SourceTableName, FormId, SourceTableXml, AllowUpdate) VALUES (@SourceTableName, @FormId, @SourceTableXml, @AllowUpdate)"
+                    : "(SourceTableName, FormId, SourceTableXml) VALUES (@SourceTableName, @FormId, @SourceTableXml)";
+                SqlCommand Command = new SqlCommand("INSERT INTO dbo.SourceTables " + columns, Connection);
 
                 Command.Parameters.AddWithValue("SourceTableName", SourcetableName);
                 Command.Parameters.AddWithValue("FormId", Id);
@@ -796,7 +811,7 @@ namespace Epi.Web.EF
                 catch (Exception)
                 {
                     Connection.Close();
-                    
+                    throw;
                 }
 
        
@@ -814,6 +829,15 @@ namespace Epi.Web.EF
            try
            {
                Guid Id = new Guid(FormId);
+                bool hasAllowUpdate;
+                using (var schemaCommand = new SqlCommand("SELECT COL_LENGTH('dbo.SourceTables', 'AllowUpdate')", Connection))
+                {
+                    hasAllowUpdate = schemaCommand.ExecuteScalar() != DBNull.Value;
+                }
+                if (!hasAllowUpdate)
+                {
+                    throw new InvalidOperationException("The SourceTables schema does not support update permissions.");
+                }
                 //Command.CommandType = CommandType.Text;
 
                 // var Sourcetable_Xml = SourcetableXml.Replace("'", "''");
@@ -896,7 +920,7 @@ namespace Epi.Web.EF
            catch (Exception)
            {
                Connection.Close();
-
+               throw;
            }
 
            return result;
