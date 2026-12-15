@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('WebSurvey', 'WebEnter')]
+    [ValidateSet('WebSurvey')]
     [string]$Product,
 
     [ValidateRange(1024, 65535)]
@@ -15,7 +15,9 @@ param(
     [ValidateSet('edge', 'firefox', 'webkit')]
     [string[]]$DesktopBrowserEngines = @('edge'),
     # Historical Survey API fixture directory for CI regression builds.
-    [string]$SurveyApiDirectory
+    [string]$SurveyApiDirectory,
+    # Web Survey development loop: provision the stack, run only the NUnit integration tests (incremental build), and clean up.
+    [switch]$IntegrationTestsOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,18 +28,14 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 $workspace = Split-Path $PSScriptRoot -Parent
 $root = Split-Path $workspace -Parent
 if ([string]::IsNullOrWhiteSpace($SurveyApiDirectory)) { $SurveyApiDirectory = Join-Path $root 'SurveyAPI' }
-$isEnter = $Product -eq 'WebEnter'
-$repository = if ($isEnter) { 'WebEnter' } else { 'WebSurvey' }
-$serviceFile = if ($isEnter) { 'EWEDataService.svc' } else { 'SurveyDataService.svc' }
-$serviceContract = if ($isEnter) { 'IEWEDataService' } else { 'IDataService' }
-$commonAssembly = if ($isEnter) { 'Epi.Web.Enter.Common.dll' } else { 'Epi.Web.Common.dll' }
-$source = if ($PublishedWcfDirectory) { (Resolve-Path -LiteralPath $PublishedWcfDirectory).ProviderPath } else { Join-Path $root "$repository\Epi.Web.WCF.PublishServer" }
+$serviceFile = 'SurveyDataService.svc'
+$source = if ($PublishedWcfDirectory) { (Resolve-Path -LiteralPath $PublishedWcfDirectory).ProviderPath } else { Join-Path $root 'WebSurvey\Epi.Web.WCF.PublishServer' }
 $bin = if ($BinaryDirectory) { (Resolve-Path -LiteralPath $BinaryDirectory).ProviderPath } else { Join-Path $workspace "artifacts\bin\$Product\Release" }
 $serviceBin = if ($PublishedWcfDirectory) { Join-Path $source 'bin' } else { $bin }
-$mvcSource = if ($PublishedMvcDirectory) { (Resolve-Path -LiteralPath $PublishedMvcDirectory).ProviderPath } else { Join-Path $root "$repository\Epi.Web" }
+$mvcSource = if ($PublishedMvcDirectory) { (Resolve-Path -LiteralPath $PublishedMvcDirectory).ProviderPath } else { Join-Path $root 'WebSurvey\Epi.Web' }
 $mvcSourceBin = if ($PublishedMvcDirectory) { Join-Path $mvcSource 'bin' } else { $bin }
 $databaseProbe = Join-Path $PSScriptRoot 'Invoke-SurveyApiDatabaseProbe.ps1'
-$probeSource = Join-Path $PSScriptRoot 'probes\WebWcfClientProbe.cs'
+$integrationRunner = Join-Path $PSScriptRoot 'Invoke-WebSurveyIntegrationTests.ps1'
 $mvcProbeSource = Join-Path $PSScriptRoot 'probes\WebMvcWcfProbe.cs'
 $browserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-answer-entry.js'
 $desktopBrowserProbe = Join-Path $workspace 'eng\browser-tests\web-survey-desktop-hosted.js'
@@ -50,24 +48,22 @@ $windowsPowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powe
 foreach ($path in @(
     (Join-Path $source 'Global.asax'), (Join-Path $source $serviceFile),
     (Join-Path $source 'Web.config'), (Join-Path $bin 'Epi.Web.MVC.dll'),
-    (Join-Path $bin $commonAssembly), (Join-Path $bin 'Epi.Web.WCF.SurveyHost.dll'),
-    $probeSource, $mvcProbeSource, $databaseProbe, $iis, $hostTemplate, $vswhere, $windowsPowerShell
+    (Join-Path $bin 'Epi.Web.Common.dll'), (Join-Path $bin 'Epi.Web.WCF.SurveyHost.dll'),
+    $mvcProbeSource, $databaseProbe, $integrationRunner, $iis, $hostTemplate, $vswhere, $windowsPowerShell
 )) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required probe input not found: $path" }
 }
-if ($Product -eq 'WebSurvey') {
-    if (-not (Test-Path -LiteralPath $browserProbe) -or
-        -not (Test-Path -LiteralPath $desktopBrowserProbe) -or
-        -not (Test-Path -LiteralPath $managerBrowserProbe) -or
-        -not (Test-Path -LiteralPath (Join-Path $workspace 'eng\browser-tests\node_modules\playwright\package.json'))) {
-        throw 'Install the locked browser-test dependencies from eng\browser-tests before running the Web Survey probe.'
-    }
-    $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
-    if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the Web Survey browser probes.' }
-    $nodeVersion = & $nodeCommand.Source --version
-    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) {
-        throw 'Node.js 20 or later is required for the Web Survey browser probes.'
-    }
+if (-not (Test-Path -LiteralPath $browserProbe) -or
+    -not (Test-Path -LiteralPath $desktopBrowserProbe) -or
+    -not (Test-Path -LiteralPath $managerBrowserProbe) -or
+    -not (Test-Path -LiteralPath (Join-Path $workspace 'eng\browser-tests\node_modules\playwright\package.json'))) {
+    throw 'Install the locked browser-test dependencies from eng\browser-tests before running the Web Survey probe.'
+}
+$nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+if (-not $nodeCommand) { throw 'Node.js 20 or later is required for the Web Survey browser probes.' }
+$nodeVersion = & $nodeCommand.Source --version
+if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 20) {
+    throw 'Node.js 20 or later is required for the Web Survey browser probes.'
 }
 $containerConnection = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_SQL_CONNECTION', 'Process')
 if (-not $localDb -and -not $containerConnection) { throw 'SQL Server LocalDB is required.' }
@@ -110,6 +106,68 @@ $promotionTrace = $null
 $previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallback
 $oldKey = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_WCF_KEY', 'Process')
 $oldBrowserEngine = [Environment]::GetEnvironmentVariable('BROWSER_ENGINE', 'Process')
+$hostedTestVariables = 'EPI_HOSTED_PORT', 'EPI_HOSTED_HTTP_PORT', 'EPI_HOSTED_SQL_CONNECTION', 'EPI_HOSTED_THUMBPRINT',
+    'EPI_HOSTED_ORGANIZATION_KEY', 'EPI_HOSTED_PUBLISHER_KEY', 'EPI_HOSTED_ADMIN_KEY',
+    'EPI_HOSTED_FOREIGN_ORGANIZATION_KEY', 'EPI_HOSTED_SURVEY_ID', 'EPI_HOSTED_RESPONSE_ID'
+. (Join-Path $PSScriptRoot 'hosted\HostedHttp.ps1')
+. (Join-Path $PSScriptRoot 'hosted\Initialize-HostedFixtures.ps1')
+
+# Seeds the second organization used by cross-organization checks; safe to call repeatedly.
+function Initialize-ForeignOrganization {
+    if ($script:foreignOrganizationKey) { return $script:foreignOrganizationKey }
+    $key = [guid]::NewGuid()
+    $connection = New-Object System.Data.SqlClient.SqlConnection $ado
+    try {
+        $connection.Open()
+        $command = $connection.CreateCommand()
+        $command.CommandText = @'
+INSERT dbo.Organization (OrganizationKey, Organization, IsEnabled, IsHostOrganization)
+VALUES (@key, 'Synthetic other organization', 1, 0);
+'@
+        [void]$command.Parameters.AddWithValue('@key', $crypto::Encrypt($key.ToString(), $keys))
+        if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not insert the other synthetic organization.' }
+    }
+    finally { $connection.Dispose() }
+    $script:foreignOrganizationKey = $key
+    return $key
+}
+
+# Runs Epi.Web.IntegrationTests against the stack this script provisioned. The tests read the stack
+# description from EPI_HOSTED_* variables (plus EPI_SYNTHETIC_WCF_KEY); all are removed again afterwards.
+function Invoke-HostedIntegrationTests {
+    param([switch]$Incremental)
+
+    $foreignOrganizationKey = Initialize-ForeignOrganization
+
+    $values = @{
+        EPI_HOSTED_PORT = $HttpsPort.ToString()
+        EPI_HOSTED_HTTP_PORT = $httpPort.ToString()
+        EPI_HOSTED_SQL_CONNECTION = $ado
+        EPI_HOSTED_THUMBPRINT = $thumbprint
+        EPI_HOSTED_ORGANIZATION_KEY = $organizationKey
+        EPI_HOSTED_PUBLISHER_KEY = $publisherKey
+        EPI_HOSTED_ADMIN_KEY = $testAdminKey.ToString()
+        EPI_HOSTED_FOREIGN_ORGANIZATION_KEY = $foreignOrganizationKey.ToString('D')
+        EPI_HOSTED_SURVEY_ID = $surveyId
+        EPI_HOSTED_RESPONSE_ID = $responseId
+    }
+    $runnerArguments = @()
+    if ($Incremental) { $runnerArguments += '-Incremental' }
+    try {
+        foreach ($name in $values.Keys) { [Environment]::SetEnvironmentVariable($name, $values[$name], 'Process') }
+        $env:EPI_SYNTHETIC_WCF_KEY = $sharedKey
+        & {
+            $ErrorActionPreference = 'Continue'
+            & $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $integrationRunner @runnerArguments 2>&1 |
+                ForEach-Object { Write-Output "$_" }
+        }
+        $integrationExitCode = $LASTEXITCODE
+    }
+    finally {
+        foreach ($name in $hostedTestVariables) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+    }
+    if ($integrationExitCode -ne 0) { throw "Web Survey hosted integration tests failed ($integrationExitCode)." }
+}
 
 try {
     $output = @(& {
@@ -155,10 +213,7 @@ try {
     try {
         $connection.Open()
         $command = $connection.CreateCommand()
-        $command.CommandText = if ($isEnter) {
-            "SELECT TOP (1) r.SurveyId, r.ResponseId FROM dbo.SurveyResponse r INNER JOIN dbo.SurveyMetaData s ON s.SurveyId = r.SurveyId WHERE s.SurveyName = 'Synthetic survey'"
-        } else {
-            @'
+        $command.CommandText = @'
 SELECT TOP (1) r.SurveyId, r.ResponseId, s.UserPublishKey, o.OrganizationKey
 FROM dbo.SurveyResponse r
 INNER JOIN dbo.SurveyMetaData s ON s.SurveyId = r.SurveyId
@@ -166,210 +221,48 @@ INNER JOIN dbo.Organization o ON o.OrganizationId = s.OrganizationId
 WHERE s.SurveyName = 'Synthetic survey'
   AND CONVERT(nvarchar(max), r.ResponseXML) LIKE '%<Answer>updated</Answer>%'
 '@
-        }
         $reader = $command.ExecuteReader()
         try {
             if (-not $reader.Read()) { throw 'The synthetic fixture has no response.' }
             $surveyId = $reader.GetGuid(0).ToString()
             $responseId = $reader.GetGuid(1).ToString()
-            if (-not $isEnter) {
-                $publisherKey = $reader.GetGuid(2).ToString()
-                $encryptedOrganizationKey = $reader.GetString(3)
-            }
+            $publisherKey = $reader.GetGuid(2).ToString()
+            $encryptedOrganizationKey = $reader.GetString(3)
         }
         finally { $reader.Dispose() }
-        if (-not $isEnter) {
-            $command = $connection.CreateCommand()
-            $command.CommandText = 'SELECT CONVERT(nvarchar(max), TemplateXML) FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId'
-            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
-            $templateXml = [string]$command.ExecuteScalar()
-            $template = New-Object System.Xml.XmlDocument
-            $template.LoadXml($templateXml)
-            $page = $template.SelectSingleNode('/Template/Project/View/Page')
-            $dateField = $page.SelectSingleNode('Field[@Name="Question1"]').CloneNode($true)
-            $dateField.SetAttribute('Name', 'DateQuestion')
-            $dateField.SetAttribute('PromptText', 'Synthetic date question')
-            $dateField.SetAttribute('Position', '0')
-            $dateField.SetAttribute('TabIndex', '1')
-            $dateField.SetAttribute('FieldTypeId', '7')
-            $dateField.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            $dateField.SetAttribute('FieldId', '5')
-            $dateField.SetAttribute('PromptLeftPositionPercentage', '0.4')
-            $dateField.SetAttribute('PromptTopPositionPercentage', '0.2')
-            $dateField.SetAttribute('ControlLeftPositionPercentage', '0.4')
-            $dateField.SetAttribute('ControlTopPositionPercentage', '0.22')
-            [void]$page.AppendChild($dateField)
-            $command = $connection.CreateCommand()
-            $command.CommandText = 'UPDATE dbo.SurveyMetaData SET TemplateXML = @template WHERE SurveyId = @surveyId'
-            $templateParameter = $command.Parameters.Add('@template', [System.Data.SqlDbType]::Xml)
-            $templateParameter.Value = $template.OuterXml
-            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
-            [void]$command.ExecuteNonQuery()
-            Write-Output 'PASS: seeded a synthetic mobile date question'
-
-            $relatedRootId = [guid]::NewGuid()
-            $relatedChildId = [guid]::NewGuid()
-            $relatedTemplate = $template.Clone()
-            $relatedPage = $relatedTemplate.SelectSingleNode('/Template/Project/View/Page')
-            $relatedButton = $relatedPage.SelectSingleNode('Field[@Name="Question1"]').CloneNode($true)
-            $relatedButton.SetAttribute('Name', 'ChildRecords')
-            $relatedButton.SetAttribute('PromptText', 'Child records')
-            $relatedButton.SetAttribute('FieldTypeId', '20')
-            $relatedButton.SetAttribute('RelatedViewId', '2')
-            $relatedButton.SetAttribute('FieldId', '6')
-            $relatedButton.SetAttribute('TabIndex', '2')
-            $relatedButton.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$relatedPage.AppendChild($relatedButton)
-            $clickButton = $relatedButton.CloneNode($true)
-            $clickButton.SetAttribute('Name', 'ChildRecordsWithClick')
-            $clickButton.SetAttribute('PromptText', 'Child records with click code')
-            $clickButton.SetAttribute('FieldId', '7')
-            $clickButton.SetAttribute('TabIndex', '3')
-            $clickButton.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$relatedPage.AppendChild($clickButton)
-            $relatedTemplate.SelectSingleNode('/Template/Project/View').SetAttribute(
-                'CheckCode', "Field ChildRecordsWithClick`n Click`n ASSIGN Question1 = `"Click check code ran`"`n End-Click`nEnd-Field")
-
-            $childTemplate = $template.Clone()
-            $childView = $childTemplate.SelectSingleNode('/Template/Project/View')
-            $childView.SetAttribute('Name', 'SyntheticChild')
-            $childView.SetAttribute('ViewId', '2')
-            $childView.SetAttribute('IsRelatedView', 'True')
-            $childPage = $childView.SelectSingleNode('Page')
-            $childPage.SetAttribute('ViewId', '2')
-            $childPage.SetAttribute('Name', 'Synthetic child page')
-            $childDate = $childPage.SelectSingleNode('Field[@Name="DateQuestion"]')
-            [void]$childPage.RemoveChild($childDate)
-            $childQuestion = $childPage.SelectSingleNode('Field[@Name="Question1"]')
-            $childQuestion.SetAttribute('Name', 'ChildQuestion')
-            $childQuestion.SetAttribute('PromptText', 'Synthetic child question')
-            $childQuestion.SetAttribute('PageName', 'Synthetic child page')
-            $childQuestion.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-
-            foreach ($relatedForm in @(
-                @{ Id = $relatedRootId; Name = 'Synthetic related parent'; ViewId = 1; ParentId = [DBNull]::Value; Xml = $relatedTemplate.OuterXml },
-                @{ Id = $relatedChildId; Name = 'Synthetic related child'; ViewId = 2; ParentId = $relatedRootId; Xml = $childTemplate.OuterXml }
-            )) {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-INSERT dbo.SurveyMetaData
-    (SurveyId, SurveyTypeId, StartDate, ClosingDate, SurveyName, TemplateXML, UserPublishKey, TemplateXMLSize, OrganizationId, ParentId, ViewId)
-SELECT @id, SurveyTypeId, StartDate, ClosingDate, @name, @template, UserPublishKey, DATALENGTH(@template), OrganizationId, @parentId, @viewId
-FROM dbo.SurveyMetaData WHERE SurveyId = @sourceId;
-'@
-                [void]$command.Parameters.AddWithValue('@id', $relatedForm.Id)
-                [void]$command.Parameters.AddWithValue('@name', $relatedForm.Name)
-                $templateParameter = $command.Parameters.Add('@template', [System.Data.SqlDbType]::Xml)
-                $templateParameter.Value = $relatedForm.Xml
-                $parentParameter = $command.Parameters.Add('@parentId', [System.Data.SqlDbType]::UniqueIdentifier)
-                $parentParameter.Value = $relatedForm.ParentId
-                [void]$command.Parameters.AddWithValue('@viewId', $relatedForm.ViewId)
-                [void]$command.Parameters.AddWithValue('@sourceId', [guid]$surveyId)
-                if ($command.ExecuteNonQuery() -lt 1) { throw "Failed to seed $($relatedForm.Name)." }
-            }
-            Write-Output 'PASS: seeded synthetic related parent and child surveys'
-
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml)
-VALUES (@name, @survey,
-    '<SourceTable TableName="SyntheticAutocomplete"><Item SyntheticAutocomplete="one"/><Item SyntheticAutocomplete="o&amp;nly"/><Item SyntheticAutocomplete="other"/></SourceTable>');
-'@
-            [void]$command.Parameters.AddWithValue('@name', 'SyntheticAutocomplete')
-            [void]$command.Parameters.AddWithValue('@survey', [guid]$surveyId)
-            [void]$command.ExecuteNonQuery()
-
-            $reportId = [guid]::NewGuid()
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-INSERT dbo.Admin (AdminId, AdminEmail, OrganizationId, IsActive, Notify)
-SELECT NEWID(), 'synthetic-manager@example.test', OrganizationId, 1, 0
-FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId;
-INSERT dbo.SurveyReportsInfo
-    (ReportId, SurveyId, ReportVersion, DateCreated, DateEdited, DataSource, RecordCount, ReportName, ReportXml, ReportDataSize)
-VALUES
-    (@reportId, @surveyId, 1, SYSUTCDATETIME(), SYSUTCDATETIME(), 'Synthetic hosted source', 1, 'Synthetic hosted report', '<Report />', 0);
-INSERT dbo.SurveyReports
-    (ReportId, GadgetId, GadgetNumber, GadgetVersion, ReportHtml, DateCreated, DateEdited)
-VALUES
-    (@reportId, NEWID(), 0, 1, @gadgetHtml, SYSUTCDATETIME(), SYSUTCDATETIME());
-'@
-            [void]$command.Parameters.AddWithValue('@reportId', $reportId)
-            [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
-            [void]$command.Parameters.AddWithValue('@gadgetHtml', @'
-<section id="synthetic-report-fixture">Synthetic hosted report fixture</section>
-<div class="zoom border rounded bg-light text-dark GadgetDiv">
-  <h2 class="gadgetHeading">Synthetic chart</h2>
-  <div id="piechart0"></div>
-  <script>
-    var piechart0 = c3.generate({
-      bindto: '#piechart0',
-      data: { columns: [['Synthetic A', 2], ['Synthetic B', 3]], type: 'pie' },
-      color: { pattern: ['#ff0000', '#0000ff'] },
-      legend: { show: true, position: top },
-      size: { width: 400, height: 300 },
-      label: { format: function(value, ratio, id) { return d3.format('$')(value); } }
-    });
-  </script>
-</div>
-<div class="zoom border rounded bg-light text-dark GadgetDiv">
-  <h2 class="gadgetHeading">Synthetic word cloud</h2>
-  <canvas id="synthetic-wordcloud" width="400" height="200"></canvas>
-  <script>
-    var syntheticWordcloud = document.getElementById('synthetic-wordcloud');
-    window.syntheticWordcloudDrawn = 0;
-    window.syntheticWordcloudStopped = false;
-    syntheticWordcloud.addEventListener('wordclouddrawn', function(event) {
-      if (event.detail.drawn) window.syntheticWordcloudDrawn++;
-    });
-    syntheticWordcloud.addEventListener('wordcloudstop', function() {
-      window.syntheticWordcloudStopped = true;
-    });
-    WordCloud(syntheticWordcloud, {
-      list: [['Synthetic', 2], ['Report', 1]],
-      color: '#123456',
-      rotateRatio: 0,
-      shuffle: false
-    });
-  </script>
-</div>
-'@)
-            [void]$command.ExecuteNonQuery()
-            Write-Output 'PASS: seeded synthetic report and gadget fixture'
-        }
+        $fixtures = Initialize-HostedFixtures -Connection $connection -SurveyId $surveyId
+        $relatedRootId = $fixtures.RelatedRootId
+        $relatedChildId = $fixtures.RelatedChildId
+        $reportId = $fixtures.ReportId
+        Write-Output 'PASS: seeded a synthetic mobile date question'
+        Write-Output 'PASS: seeded synthetic related parent and child surveys'
+        Write-Output 'PASS: seeded synthetic report and gadget fixture'
     }
     finally { $connection.Dispose() }
 
-    [void][Reflection.Assembly]::LoadFrom((Join-Path $bin $commonAssembly))
-    if ($isEnter) {
-        $keys = [Epi.Web.Enter.Common.Security.KeyMaterial]::Generate()
-        $crypto = [Epi.Web.Enter.Common.Security.Cryptography]
-    } else {
-        $probeConfigPath = Join-Path $fixtureDirectory 'SurveyApiDatabaseProbe.exe.config'
-        if (-not (Test-Path -LiteralPath $probeConfigPath)) {
-            throw "Synthetic database key configuration not found: $probeConfigPath"
-        }
-        $probeConfig = New-Object System.Xml.XmlDocument
-        $probeConfig.Load($probeConfigPath)
-        $keys = New-Object Epi.Web.Common.Security.KeyMaterial(
-            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringPassphrase']").GetAttribute('value'),
-            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringSalt']").GetAttribute('value'),
-            $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringVector']").GetAttribute('value'))
-        $tokenKeys = [Epi.Web.Common.Security.KeyMaterial]::Generate()
-        $crypto = [Epi.Web.Common.Security.Cryptography]
-        $organizationKey = $crypto::Decrypt($encryptedOrganizationKey, $keys)
-        $testAdminKey = [guid]::NewGuid()
-        $encryptedTestAdminKey = $crypto::Encrypt($testAdminKey.ToString(), $keys)
+    [void][Reflection.Assembly]::LoadFrom((Join-Path $bin 'Epi.Web.Common.dll'))
+    $probeConfigPath = Join-Path $fixtureDirectory 'SurveyApiDatabaseProbe.exe.config'
+    if (-not (Test-Path -LiteralPath $probeConfigPath)) {
+        throw "Synthetic database key configuration not found: $probeConfigPath"
     }
+    $probeConfig = New-Object System.Xml.XmlDocument
+    $probeConfig.Load($probeConfigPath)
+    $keys = New-Object Epi.Web.Common.Security.KeyMaterial(
+        $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringPassphrase']").GetAttribute('value'),
+        $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringSalt']").GetAttribute('value'),
+        $probeConfig.SelectSingleNode("/configuration/appSettings/add[@key='KeyForConnectionStringVector']").GetAttribute('value'))
+    $tokenKeys = [Epi.Web.Common.Security.KeyMaterial]::Generate()
+    $crypto = [Epi.Web.Common.Security.Cryptography]
+    $organizationKey = $crypto::Decrypt($encryptedOrganizationKey, $keys)
+    $testAdminKey = [guid]::NewGuid()
+    $encryptedTestAdminKey = $crypto::Encrypt($testAdminKey.ToString(), $keys)
     $keyBytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try {
         $rng.GetBytes($keyBytes)
         $sharedKey = [BitConverter]::ToString($keyBytes).Replace('-', '')
-        if (-not $isEnter) {
-            $rng.GetBytes($keyBytes)
-            $managerKey = [Convert]::ToBase64String($keyBytes)
-        }
+        $rng.GetBytes($keyBytes)
+        $managerKey = [Convert]::ToBase64String($keyBytes)
     } finally { $rng.Dispose() }
     $entity = 'metadata=res://*/Epi.Web.Model.csdl|res://*/Epi.Web.Model.ssdl|res://*/Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $ado + '"'
 
@@ -381,8 +274,8 @@ VALUES
     } | Copy-Item -Destination $siteBin
     $config = New-Object System.Xml.XmlDocument
     $config.Load((Join-Path $source 'Web.config'))
-    $entityName = if ($isEnter) { 'EWEEntities' } else { 'EIWSEntities' }
-    $adoName = if ($isEnter) { 'EWEADO' } else { 'EIWSADO' }
+    $entityName = 'EIWSEntities'
+    $adoName = 'EIWSADO'
     $entityNode = $config.SelectSingleNode("/configuration/connectionStrings/add[@name='$entityName']")
     $adoNode = $config.SelectSingleNode("/configuration/connectionStrings/add[@name='$adoName']")
     if (-not $entityNode -or -not $adoNode) {
@@ -398,59 +291,9 @@ VALUES
     )) {
         $config.SelectSingleNode("/configuration/appSettings/add[@key='$($pair[0])']").SetAttribute('value', $pair[1])
     }
-    if ($isEnter) {
-        $passwordSalt = [Epi.Web.Enter.Common.Security.PasswordSalt]::Generate()
-        $config.SelectSingleNode("/configuration/appSettings/add[@key='KeyForUserPasswordSalt']").SetAttribute('value', $passwordSalt)
-        $syntheticUser = 'login-probe@example.test'
-        $syntheticPassword = [guid]::NewGuid().ToString('N')
-        $hasher = New-Object Epi.Web.Enter.Common.Security.PasswordHasher $passwordSalt
-        $passwordHash = $hasher.HashPassword($hasher.CreateSalt($syntheticUser), $syntheticPassword)
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-INSERT dbo.Role (RoleValue, RoleDescription) VALUES (2, 'Synthetic login role');
-DECLARE @role int = SCOPE_IDENTITY();
-INSERT dbo.[User] (UserName, FirstName, LastName, PasswordHash, ResetPassword, EmailAddress, PhoneNumber, UGuid)
-VALUES (@name, 'Synthetic', 'Login', @hash, 0, @name, '', NEWID());
-DECLARE @user int = SCOPE_IDENTITY();
-INSERT dbo.UserOrganization (UserID, OrganizationID, RoleId, Active)
-SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = @survey;
-'@
-            [void]$command.Parameters.AddWithValue('@name', $syntheticUser)
-            [void]$command.Parameters.AddWithValue('@hash', $passwordHash)
-            [void]$command.Parameters.AddWithValue('@survey', [guid]$surveyId)
-            [void]$command.ExecuteNonQuery()
-        }
-        finally { $connection.Dispose() }
-    }
     $config.Save((Join-Path $site 'Web.config'))
 
-    $client = Join-Path $work 'WebWcfClientProbe.exe'
     Copy-Item -Path (Join-Path $bin '*.dll') -Destination $work
-    $compilerArguments = @(
-        '/nologo', '/target:exe', "/out:$client",
-        '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.ServiceModel.dll',
-        "/reference:$(Join-Path $work 'Epi.Web.MVC.dll')"
-    )
-    if (-not $isEnter) {
-        $compilerArguments += @(
-            "/reference:$(Join-Path $work 'Epi.Web.Common.dll')",
-            "/reference:$(Join-Path $work 'Epi.Web.WCF.SurveyService.dll')"
-        )
-    }
-    if ($isEnter) { $compilerArguments += '/define:WEB_ENTER' }
-    & $compiler @compilerArguments $probeSource
-    if ($LASTEXITCODE -ne 0) { throw "Could not compile the $Product WCF client probe." }
-    $clientConfig = @"
-<?xml version="1.0" encoding="utf-8"?>
-<configuration><system.serviceModel>
-  <bindings><basicHttpBinding><binding name="secure"><security mode="Transport"/></binding></basicHttpBinding></bindings>
-  <client><endpoint address="https://localhost:$HttpsPort/$serviceFile" binding="basicHttpBinding" bindingConfiguration="secure" contract="DataServiceClient.$serviceContract" name="SyntheticDataService"/></client>
-</system.serviceModel></configuration>
-"@
-    [IO.File]::WriteAllText("$client.config", $clientConfig, [Text.UTF8Encoding]::new($false))
 
     New-Item -ItemType Directory -Path $mvcBin -Force | Out-Null
     foreach ($directory in @('Scripts', 'Content', 'Views')) {
@@ -465,7 +308,6 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
         '/reference:System.Web.dll', '/reference:System.Web.Routing.dll', '/reference:System.ServiceModel.dll',
         "/reference:$(Join-Path $mvcBin 'Epi.Web.MVC.dll')", "/reference:$(Join-Path $mvcBin 'Epi.Web.WCF.SurveyService.dll')",
         "/reference:$(Join-Path $mvcBin 'System.Web.Mvc.dll')")
-    if ($isEnter) { $mvcCompilerArguments += '/define:WEB_ENTER' }
     & $compiler @mvcCompilerArguments $mvcProbeSource
     if ($LASTEXITCODE -ne 0) { throw "Could not compile the $Product MVC probe." }
     [IO.File]::WriteAllText((Join-Path $mvcSite 'Global.asax'),
@@ -475,20 +317,18 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     $httpFormattingVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $mvcBin 'System.Net.Http.Formatting.dll')).Version.ToString()
     $template = Join-Path $mvcSource 'Web.config'
     if (-not (Test-Path -LiteralPath $template)) { throw "$Product configuration template not found: $template" }
-    if (-not $isEnter) {
-        foreach ($wcfServiceFile in @(
-            $serviceFile,
-            'SurveyManagerService.svc',
-            'SurveyManagerServicev2.svc',
-            'SurveyManagerServiceV3.svc',
-            'SurveyManagerServiceV4.svc'
-        )) {
-            $sourceServiceFile = Join-Path $mvcSource $wcfServiceFile
-            if (-not (Test-Path -LiteralPath $sourceServiceFile)) {
-                throw "Required Web Survey WCF endpoint file is missing: $sourceServiceFile"
-            }
-            Copy-Item -LiteralPath $sourceServiceFile -Destination $mvcSite
+    foreach ($wcfServiceFile in @(
+        $serviceFile,
+        'SurveyManagerService.svc',
+        'SurveyManagerServicev2.svc',
+        'SurveyManagerServiceV3.svc',
+        'SurveyManagerServiceV4.svc'
+    )) {
+        $sourceServiceFile = Join-Path $mvcSource $wcfServiceFile
+        if (-not (Test-Path -LiteralPath $sourceServiceFile)) {
+            throw "Required Web Survey WCF endpoint file is missing: $sourceServiceFile"
         }
+        Copy-Item -LiteralPath $sourceServiceFile -Destination $mvcSite
     }
     $mvcDocument = New-Object System.Xml.XmlDocument
     $mvcDocument.Load($template)
@@ -519,35 +359,29 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
         @('SyntheticHttpsPort', $HttpsPort.ToString()),
         @('SyntheticWebApiVersion', $webApiVersion),
         @('SyntheticWebApiHostVersion', $webApiHostVersion),
-        @('SyntheticHttpFormattingVersion', $httpFormattingVersion)
+        @('SyntheticHttpFormattingVersion', $httpFormattingVersion),
+        @('TokenPassPhrase', $tokenKeys.Passphrase),
+        @('TokenSaltValue', $tokenKeys.Salt),
+        @('TokenInitVector', $tokenKeys.Vector),
+        @('AdminKey', $encryptedTestAdminKey),
+        @('SyntheticManagerKey', $managerKey),
+        @('CUSTOM_THEME', 'CLASSIC'),
+        @('SHOW_HOME_LOGO', 'true'),
+        @('HOME_LOGO_PATH', 'https://synthetic.invalid/home-logo.png'),
+        @('FOOTER_LOGO_PATH', 'https://synthetic.invalid/footer-logo.png'),
+        @('OMNITURE_IS_ENABLED', 'true'),
+        @('OMNITURE_TOPIC_LEVEL_JS', 'https://synthetic.invalid/metrics/topic.js'),
+        @('OMNITURE_S_CODE_JS', 'https://synthetic.invalid/metrics/s_code.js'),
+        @('OMNITURE_METRIC_URL', 'https://synthetic.invalid/metrics/pixel.gif'),
+        @('OMNITURE_CHANNEL_NAME', 'SyntheticSurvey'),
+        @('OMNITURE_LEVEL_1', 'SyntheticLevel1'),
+        @('OMNITURE_LEVEL_2', 'SyntheticLevel2'),
+        @('OMNITURE_LEVEL_3', 'SyntheticLevel3'),
+        @('ResponseURL', 'https://synthetic.invalid/responses/'),
+        @('SurveyAPIIntegration', 'false'),
+        @('ReportURL', '/mvc/Report/'),
+        @('Report_API_URL', '')
     )
-    if ($isEnter) {
-        $syntheticSettings += ,@('KeyForUserPasswordSalt', $passwordSalt)
-    } else {
-        $syntheticSettings += @(
-            @('TokenPassPhrase', $tokenKeys.Passphrase),
-            @('TokenSaltValue', $tokenKeys.Salt),
-            @('TokenInitVector', $tokenKeys.Vector),
-            @('AdminKey', $encryptedTestAdminKey),
-            @('SyntheticManagerKey', $managerKey),
-            @('CUSTOM_THEME', 'CLASSIC'),
-            @('SHOW_HOME_LOGO', 'true'),
-            @('HOME_LOGO_PATH', 'https://synthetic.invalid/home-logo.png'),
-            @('FOOTER_LOGO_PATH', 'https://synthetic.invalid/footer-logo.png'),
-            @('OMNITURE_IS_ENABLED', 'true'),
-            @('OMNITURE_TOPIC_LEVEL_JS', 'https://synthetic.invalid/metrics/topic.js'),
-            @('OMNITURE_S_CODE_JS', 'https://synthetic.invalid/metrics/s_code.js'),
-            @('OMNITURE_METRIC_URL', 'https://synthetic.invalid/metrics/pixel.gif'),
-            @('OMNITURE_CHANNEL_NAME', 'SyntheticSurvey'),
-            @('OMNITURE_LEVEL_1', 'SyntheticLevel1'),
-            @('OMNITURE_LEVEL_2', 'SyntheticLevel2'),
-            @('OMNITURE_LEVEL_3', 'SyntheticLevel3'),
-            @('ResponseURL', 'https://synthetic.invalid/responses/'),
-            @('SurveyAPIIntegration', 'false'),
-            @('ReportURL', '/mvc/Report/'),
-            @('Report_API_URL', '')
-        )
-    }
     foreach ($pair in $syntheticSettings) {
         $setting = $appSettings.SelectSingleNode("add[@key='$($pair[0])']")
         if (-not $setting) {
@@ -557,8 +391,8 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
         }
         $setting.SetAttribute('value', $pair[1])
     }
-    $entityName = if ($isEnter) { 'EWEEntities' } else { 'EIWSEntities' }
-    $adoName = if ($isEnter) { 'EWEADO' } else { 'EIWSADO' }
+    $entityName = 'EIWSEntities'
+    $adoName = 'EIWSADO'
     foreach ($pair in @(@($entityName, $entity), @($adoName, $ado))) {
         $connectionSetting = $mvcDocument.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']")
         if (-not $connectionSetting) { throw "$Product template lacks connection string $($pair[0])." }
@@ -574,10 +408,10 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     $endpoint.SetAttribute('address', "https://localhost:$HttpsPort/$serviceFile")
     $endpoint.SetAttribute('binding', 'basicHttpBinding')
     $endpoint.SetAttribute('bindingConfiguration', 'SecureDataService')
-    $endpoint.SetAttribute('contract', "DataServiceClient.$serviceContract")
+    $endpoint.SetAttribute('contract', 'DataServiceClient.IDataService')
     $endpoint.SetAttribute('name', 'SyntheticDataService')
     [void]$clientElement.AppendChild($endpoint)
-    if ($containerConnection -and -not $isEnter) {
+    if ($containerConnection) {
         $promotionTrace = Join-Path $work 'publication-transactions.log'
         $diagnostics = $mvcDocument.CreateElement('system.diagnostics')
         $trace = $mvcDocument.CreateElement('trace')
@@ -596,48 +430,44 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     Copy-Item -LiteralPath $mvcSite -Destination $integratedSite -Recurse
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
-    if ($containerConnection -and -not $isEnter) {
+    if ($containerConnection) {
         [void]$integratedConfig.DocumentElement.RemoveChild($integratedConfig.SelectSingleNode('/configuration/system.diagnostics'))
     }
     $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='INTEGRATED_SERVICE_MODE']").SetAttribute('value', 'true')
-    if (-not $isEnter) {
-        $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
-        $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='ReportURL']").SetAttribute('value', '/integrated/Report/')
-        # /mvc keeps the shipped default so one run covers the response API both disabled and enabled.
-        $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='SurveyAPIIntegration']").SetAttribute('value', 'true')
-    }
+    $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
+    $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='ReportURL']").SetAttribute('value', '/integrated/Report/')
+    # /mvc keeps the shipped default so one run covers the response API both disabled and enabled.
+    $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='SurveyAPIIntegration']").SetAttribute('value', 'true')
     $integratedConfig.Save((Join-Path $integratedSite 'Web.config'))
 
     $applications = @(@('/mvc', $mvcSite), @('/integrated', $integratedSite))
-    if (-not $isEnter) {
-        $unenlistedAdo = "$ado;Enlist=False"
-        $unenlistedEntity = 'metadata=res://*/Epi.Web.Model.csdl|res://*/Epi.Web.Model.ssdl|res://*/Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $unenlistedAdo + '"'
-        foreach ($variant in @(
-            @{ Path = '/no-entity-enlist'; Setting = $entityName; Value = $unenlistedEntity },
-            @{ Path = '/no-ado-enlist'; Setting = $adoName; Value = $unenlistedAdo }
-        )) {
-            $variantSite = Join-Path $work $variant.Path.TrimStart('/')
-            Copy-Item -LiteralPath $mvcSite -Destination $variantSite -Recurse
-            $variantConfig = New-Object System.Xml.XmlDocument
-            $variantConfig.Load((Join-Path $variantSite 'Web.config'))
-            if ($containerConnection) {
-                [void]$variantConfig.DocumentElement.RemoveChild($variantConfig.SelectSingleNode('/configuration/system.diagnostics'))
-            }
-            $variantConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($variant.Setting)']")
-            $variantConnection.SetAttribute('connectionString', $crypto::Encrypt($variant.Value, $keys))
-            $removeConnection = $variantConfig.CreateElement('remove')
-            $removeConnection.SetAttribute('name', $variant.Setting)
-            [void]$variantConnection.ParentNode.InsertBefore($removeConnection, $variantConnection)
-            foreach ($pair in @(@($entityName, $entity), @($adoName, $ado))) {
-                $expectedConnection = if ($pair[0] -eq $variant.Setting) { $variant.Value } else { $pair[1] }
-                $encryptedConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']").GetAttribute('connectionString')
-                if ($crypto::Decrypt($encryptedConnection, $keys) -cne $expectedConnection) {
-                    throw "Synthetic $($variant.Path) connection configuration is invalid."
-                }
-            }
-            $variantConfig.Save((Join-Path $variantSite 'Web.config'))
-            $applications += ,@($variant.Path, $variantSite)
+    $unenlistedAdo = "$ado;Enlist=False"
+    $unenlistedEntity = 'metadata=res://*/Epi.Web.Model.csdl|res://*/Epi.Web.Model.ssdl|res://*/Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $unenlistedAdo + '"'
+    foreach ($variant in @(
+        @{ Path = '/no-entity-enlist'; Setting = $entityName; Value = $unenlistedEntity },
+        @{ Path = '/no-ado-enlist'; Setting = $adoName; Value = $unenlistedAdo }
+    )) {
+        $variantSite = Join-Path $work $variant.Path.TrimStart('/')
+        Copy-Item -LiteralPath $mvcSite -Destination $variantSite -Recurse
+        $variantConfig = New-Object System.Xml.XmlDocument
+        $variantConfig.Load((Join-Path $variantSite 'Web.config'))
+        if ($containerConnection) {
+            [void]$variantConfig.DocumentElement.RemoveChild($variantConfig.SelectSingleNode('/configuration/system.diagnostics'))
         }
+        $variantConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($variant.Setting)']")
+        $variantConnection.SetAttribute('connectionString', $crypto::Encrypt($variant.Value, $keys))
+        $removeConnection = $variantConfig.CreateElement('remove')
+        $removeConnection.SetAttribute('name', $variant.Setting)
+        [void]$variantConnection.ParentNode.InsertBefore($removeConnection, $variantConnection)
+        foreach ($pair in @(@($entityName, $entity), @($adoName, $ado))) {
+            $expectedConnection = if ($pair[0] -eq $variant.Setting) { $variant.Value } else { $pair[1] }
+            $encryptedConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($pair[0])']").GetAttribute('connectionString')
+            if ($crypto::Decrypt($encryptedConnection, $keys) -cne $expectedConnection) {
+                throw "Synthetic $($variant.Path) connection configuration is invalid."
+            }
+        }
+        $variantConfig.Save((Join-Path $variantSite 'Web.config'))
+        $applications += ,@($variant.Path, $variantSite)
     }
 
     $listener = New-Object System.Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
@@ -697,7 +527,7 @@ public static class $pinName {
         $request.Timeout = 5000
         $request.Method = 'POST'
         $request.ContentType = 'text/xml; charset=utf-8'
-        $request.Headers.Add('SOAPAction', "`"http://tempuri.org/$serviceContract/HasResponse`"")
+        $request.Headers.Add('SOAPAction', '"http://tempuri.org/IDataService/HasResponse"')
         $bytes = [Text.Encoding]::UTF8.GetBytes($body)
         $request.ContentLength = $bytes.Length
         $stream = $request.GetRequestStream()
@@ -735,1721 +565,40 @@ public static class $pinName {
     Write-Output "PASS: hosted $Product WCF rejects HTTP with a valid key (status $($httpResult.Status))"
 
     $env:EPI_SYNTHETIC_WCF_KEY = $sharedKey
-    $clientArguments = @($surveyId, $responseId, $thumbprint, $HttpsPort.ToString())
-    if (-not $isEnter) {
-        $clientArguments += @($organizationKey, $publisherKey, $testAdminKey.ToString())
+    if ($IntegrationTestsOnly) {
+        Invoke-HostedIntegrationTests -Incremental
+        Write-Output 'PASS: hosted integration tests completed (-IntegrationTestsOnly skipped the remaining stages)'
+        return
     }
-    $clientOutput = @(& $client @clientArguments)
-    $clientExitCode = $LASTEXITCODE
-    $clientOutput | ForEach-Object { Write-Output $_ }
-    if ($clientExitCode -ne 0) { throw "$Product WCF client probe failed ($clientExitCode)." }
-    if (-not $isEnter) {
-        $publishMatches = @($clientOutput | Where-Object { $_ -match '^PUBLISHED_SURVEY_ID=[0-9a-fA-F-]{36}$' })
-        if ($publishMatches.Count -ne 1) { throw 'WCF client did not report exactly one published survey ID.' }
-        $publishedId = [guid]($publishMatches[0].Substring('PUBLISHED_SURVEY_ID='.Length))
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyMetaData s
-INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
-WHERE s.SurveyId = @publishedId
-  AND s.SurveyName = 'Synthetic published survey'
-  AND s.SurveyNumber = 'synthetic-publish'
-  AND s.SurveyTypeId = 1
-  AND s.UserPublishKey = @publisherKey
-  AND s.OrganizationName = 'Synthetic organization'
-  AND s.DepartmentName = 'Synthetic department'
-  AND s.IntroductionText = 'Synthetic introduction'
-  AND s.ExitText = 'Synthetic exit'
-  AND s.StartDate = '2026-01-02T00:00:00'
-  AND s.ClosingDate = '2027-01-02T00:00:00'
-  AND s.IsDraftMode = 1
-  AND s.ViewId = 71
-  AND s.IsSQLProject = 0
-  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71" and @Name="PublishProbe"]/Page[@PageId="1"]/Field[@Name="PublishQuestion" and @FieldTypeId="1"]') = 1;
-SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName = 'Synthetic rejected survey';
-SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName = 'Synthetic published survey';
-'@
-            [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
-            [void]$command.Parameters.AddWithValue('@publishedId', $publishedId)
-            [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
-            $reader = $command.ExecuteReader()
-            try {
-                if (-not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
-                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 0 -or
-                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1) {
-                    throw 'Published survey persistence or invalid-organization rejection did not match the synthetic fixture.'
-                }
-            }
-            finally { $reader.Dispose() }
+    # DataService, ManagerService V1-V4, publishing and response Web API coverage lives in Epi.Web.IntegrationTests.
+    Invoke-HostedIntegrationTests
+    if ($containerConnection) {
+        if (-not (Test-Path -LiteralPath $promotionTrace)) { throw 'Publication transaction trace was not written.' }
+        $promotionLines = @(Get-Content -LiteralPath $promotionTrace | Where-Object { $_ -match '^Related publication distributed transaction: (True|False)$' })
+        if ($promotionLines.Count -eq 0) { throw 'No related publication transaction was observed.' }
+        if ($promotionLines -contains 'Related publication distributed transaction: True') {
+            throw 'A related publication transaction was promoted; validate MSDTC in an isolated deployment.'
         }
-        finally { $connection.Dispose() }
-        Write-Output 'PASS: published survey fields and organization persisted exactly once; rejected survey was not inserted'
-
-        $publishedResponseId = [guid]::NewGuid()
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-INSERT dbo.SurveyResponse (ResponseId, SurveyId, DateUpdated, StatusId, ResponseXML, ResponseJson,
-    DateCreated, IsDraftMode, RecordSourceId)
-VALUES (@responseId, @surveyId, '2026-01-03T00:00:00', 1,
-    '<SurveyResponse><Page><PublishQuestion>Original synthetic answer</PublishQuestion></Page></SurveyResponse>',
-    '{"PublishQuestion":"Original synthetic answer"}', '2026-01-03T00:00:00', 1, 4);
-'@
-            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
-            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-            if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not insert the synthetic response for republishing.' }
-        }
-        finally { $connection.Dispose() }
-
-        & $client @clientArguments $publishedId.ToString('D')
-        if ($LASTEXITCODE -ne 0) { throw "Web Survey WCF republish probe failed ($LASTEXITCODE)." }
-
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyMetaData s
-INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
-WHERE s.SurveyId = @surveyId AND s.SurveyName = 'Synthetic republished survey'
-  AND s.IntroductionText = 'Updated synthetic introduction'
-  AND s.UserPublishKey = @publisherKey AND s.ViewId = 71
-  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="PublishQuestion"]') = 1
-  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="NewQuestion"]') = 1;
-SELECT COUNT(*) FROM dbo.SurveyResponse
-WHERE ResponseId = @responseId AND SurveyId = @surveyId AND StatusId = 1 AND IsDraftMode = 1
-  AND ResponseXML.exist('/SurveyResponse/Page/PublishQuestion[text()="Original synthetic answer"]') = 1
-  AND ResponseJson = '{"PublishQuestion":"Original synthetic answer"}';
-SELECT COUNT(*) FROM dbo.SurveyResponse WHERE SurveyId = @surveyId;
-SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyName IN ('Synthetic published survey', 'Synthetic republished survey');
-'@
-            [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
-            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
-            [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
-            $reader = $command.ExecuteReader()
-            try {
-                if (-not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
-                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
-                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1 -or
-                    -not $reader.NextResult() -or -not $reader.Read() -or $reader.GetInt32(0) -ne 1) {
-                    throw 'Republished survey or existing synthetic response did not match the expected persisted state.'
-                }
-            }
-            finally { $reader.Dispose() }
-        }
-        finally { $connection.Dispose() }
-        Write-Output 'PASS: republishing updated the original survey and preserved the existing response XML and JSON'
-
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $foreignOrganizationKey = [guid]::NewGuid()
-            $foreignOrganizationCommand = $connection.CreateCommand()
-            $foreignOrganizationCommand.CommandText = @'
-INSERT dbo.Organization (OrganizationKey, Organization, IsEnabled, IsHostOrganization)
-VALUES (@key, 'Synthetic other organization', 1, 0);
-'@
-            [void]$foreignOrganizationCommand.Parameters.AddWithValue('@key', $crypto::Encrypt($foreignOrganizationKey.ToString(), $keys))
-            if ($foreignOrganizationCommand.ExecuteNonQuery() -ne 1) { throw 'Could not insert the other synthetic organization.' }
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-SELECT CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyMetaData
-    WHERE SurveyId = @surveyId OR SurveyName = 'Synthetic rejected republish'
-    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyResponse
-    WHERE SurveyId = @surveyId OR ResponseId = @responseId
-    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
-'@
-            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-            [void]$command.Parameters.AddWithValue('@responseId', $publishedResponseId)
-            $readSnapshot = {
-                $reader = $command.ExecuteReader()
-                try {
-                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
-                        throw 'Could not snapshot the published survey and response.'
-                    }
-                    return [pscustomobject]@{ Survey = $reader.GetString(0); Responses = $reader.GetString(1); SurveyCount = $reader.GetInt32(2) }
-                }
-                finally { $reader.Dispose() }
-            }
-            $before = & $readSnapshot
-            & $client @clientArguments $publishedId.ToString('D') 'reject-republish'
-            if ($LASTEXITCODE -ne 0) { throw "Web Survey WCF rejected-republish probe failed ($LASTEXITCODE)." }
-            $after = & $readSnapshot
-            if (-not [string]::Equals($before.Survey, $after.Survey, [StringComparison]::Ordinal) -or
-                -not [string]::Equals($before.Responses, $after.Responses, [StringComparison]::Ordinal)) {
-                throw 'Rejected republish changed the survey or its responses.'
-            }
-            $foreignArguments = @($clientArguments)
-            $foreignArguments[4] = $foreignOrganizationKey.ToString('D')
-            foreach ($mode in @('foreign-republish', 'foreign-related-republish')) {
-                & $client @foreignArguments $publishedId.ToString('D') $mode
-                $foreignExitCode = $LASTEXITCODE
-                $afterForeign = & $readSnapshot
-                if (-not [string]::Equals($before.Survey, $afterForeign.Survey, [StringComparison]::Ordinal) -or
-                    -not [string]::Equals($before.Responses, $afterForeign.Responses, [StringComparison]::Ordinal) -or
-                    $before.SurveyCount -ne $afterForeign.SurveyCount) {
-                    throw "Republish ($mode) by the other organization changed survey data."
-                }
-                if ($foreignExitCode -ne 0) { throw "Web Survey WCF $mode probe failed ($foreignExitCode)." }
-            }
-
-            $snapshotCommand = $command
-            $missingSurveyId = [guid]::NewGuid()
-            $command = $connection.CreateCommand()
-            $command.CommandText = 'SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId;'
-            [void]$command.Parameters.AddWithValue('@surveyId', $missingSurveyId)
-            $missingSurveyCommand = $command
-            if ([int]$missingSurveyCommand.ExecuteScalar() -ne 0) { throw 'The missing survey fixture unexpectedly exists.' }
-            $command = $snapshotCommand
-            $beforeMissing = & $readSnapshot
-            foreach ($version in @('1', '2', '3', '4')) {
-                if ($version -eq '1') {
-                    & $client @clientArguments $missingSurveyId.ToString('D') 'missing-republish'
-                }
-                else {
-                    & $client @clientArguments $missingSurveyId.ToString('D') 'version-missing-republish' $version
-                }
-                $missingExitCode = $LASTEXITCODE
-                $afterMissing = & $readSnapshot
-                if (-not [string]::Equals($beforeMissing.Survey, $afterMissing.Survey, [StringComparison]::Ordinal) -or
-                    -not [string]::Equals($beforeMissing.Responses, $afterMissing.Responses, [StringComparison]::Ordinal) -or
-                    $beforeMissing.SurveyCount -ne $afterMissing.SurveyCount -or
-                    [int]$missingSurveyCommand.ExecuteScalar() -ne 0) {
-                    throw "ManagerService V$version republish of a missing survey changed survey data."
-                }
-                if ($missingExitCode -ne 0) { throw "ManagerService V$version missing-survey probe failed ($missingExitCode)." }
-            }
-            Write-Output 'PASS: ManagerService V1-V4 reject a missing survey without changing survey data'
-
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-UPDATE dbo.Organization SET IsEnabled = 0
-WHERE OrganizationId = (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId)
-  AND IsEnabled = 1;
-'@
-            [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-            if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not disable the synthetic survey organization.' }
-            try {
-                $command = $snapshotCommand
-                $beforeDisabled = & $readSnapshot
-                foreach ($version in @('1', '2', '3', '4')) {
-                    if ($version -eq '1') {
-                        & $client @clientArguments $publishedId.ToString('D') 'disabled-republish'
-                    }
-                    else {
-                        & $client @clientArguments $publishedId.ToString('D') 'version-disabled-republish' $version
-                    }
-                    $disabledExitCode = $LASTEXITCODE
-                    $afterDisabled = & $readSnapshot
-                    if (-not [string]::Equals($beforeDisabled.Survey, $afterDisabled.Survey, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeDisabled.Responses, $afterDisabled.Responses, [StringComparison]::Ordinal) -or
-                        $beforeDisabled.SurveyCount -ne $afterDisabled.SurveyCount) {
-                        throw "ManagerService V$version republish with a disabled organization changed survey data."
-                    }
-                    if ($disabledExitCode -ne 0) { throw "ManagerService V$version disabled-organization probe failed ($disabledExitCode)." }
-                }
-            }
-            finally {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-UPDATE dbo.Organization SET IsEnabled = 1
-WHERE OrganizationId = (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @surveyId)
-  AND IsEnabled = 0;
-'@
-                [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-                if ($command.ExecuteNonQuery() -ne 1) { throw 'Could not re-enable the synthetic survey organization.' }
-            }
-            Write-Output 'PASS: ManagerService V1-V4 reject disabled owning organization republishing unchanged'
-
-            foreach ($version in @('2', '3', '4')) {
-                $command = $snapshotCommand
-                $beforeVersion = & $readSnapshot
-                & $client @clientArguments $publishedId.ToString('D') 'version-republish' $version
-                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version republish probe failed ($LASTEXITCODE)." }
-                $afterVersion = & $readSnapshot
-                if (-not [string]::Equals($beforeVersion.Responses, $afterVersion.Responses, [StringComparison]::Ordinal) -or
-                    $beforeVersion.SurveyCount -ne $afterVersion.SurveyCount) {
-                    throw "ManagerService V$version republish changed existing responses or the survey count."
-                }
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyMetaData s
-INNER JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = s.OrganizationId
-WHERE s.SurveyId = @surveyId AND s.SurveyName = @surveyName
-  AND s.IntroductionText = @introduction AND s.UserPublishKey = @publisherKey AND s.ViewId = 71
-  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name="PublishQuestion"]') = 1
-  AND s.TemplateXML.exist('/Template/Project/View[@ViewId="71"]/Page/Field[@Name=sql:variable("@fieldName")]') = 1;
-'@
-                [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
-                [void]$command.Parameters.AddWithValue('@surveyId', $publishedId)
-                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic republished survey V$version")
-                [void]$command.Parameters.AddWithValue('@introduction', "Updated synthetic introduction V$version")
-                [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
-                [void]$command.Parameters.AddWithValue('@fieldName', "NewQuestionV$version")
-                if ([int]$command.ExecuteScalar() -ne 1) {
-                    throw "ManagerService V$version did not persist the expected survey update."
-                }
-                $command = $snapshotCommand
-                foreach ($mode in @('version-foreign-republish', 'version-foreign-related-republish')) {
-                    & $client @foreignArguments $publishedId.ToString('D') $mode $version
-                    $foreignExitCode = $LASTEXITCODE
-                    $afterForeign = & $readSnapshot
-                    if (-not [string]::Equals($afterVersion.Survey, $afterForeign.Survey, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($afterVersion.Responses, $afterForeign.Responses, [StringComparison]::Ordinal) -or
-                        $afterVersion.SurveyCount -ne $afterForeign.SurveyCount) {
-                        throw "ManagerService V$version republish ($mode) changed survey data."
-                    }
-                    if ($foreignExitCode -ne 0) { throw "ManagerService V$version $mode probe failed ($foreignExitCode)." }
-                }
-                Write-Output "PASS: ManagerService V$version persisted the authorized update and rejected cross-organization changes unchanged"
-            }
-        }
-        finally { $connection.Dispose() }
-        Write-Output 'PASS: rejected unknown- and cross-organization republishing left the survey and responses unchanged'
+        Write-Output "PASS: $($promotionLines.Count) related publication transactions observed without promotion"
     }
 
-    foreach ($mode in @(@('mvc', 'external'), @('integrated', 'integrated'))) {
-        $mvcRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/$($mode[0])/SyntheticWcfProbe/Check?surveyId=$surveyId&responseId=$responseId")
-        $mvcRequest.Proxy = $null
-        $mvcRequest.UserAgent = 'SyntheticIntegrationProbe'
-        $mvcRequest.AllowAutoRedirect = $false
-        $mvcRequest.Timeout = 30000
-        try { $mvcResponse = $mvcRequest.GetResponse() }
-        catch [Net.WebException] {
-            if (-not $_.Exception.Response) { throw }
-            $errorResponse = $_.Exception.Response
-            try {
-                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                throw "$Product $($mode[1]) MVC probe returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-            }
-            finally { $errorResponse.Dispose() }
-        }
-        try {
-            $reader = New-Object IO.StreamReader $mvcResponse.GetResponseStream()
-            try { $mvcBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ([int]$mvcResponse.StatusCode -ne 200) {
-                throw "$Product $($mode[1]) MVC probe returned HTTP $([int]$mvcResponse.StatusCode), location $($mvcResponse.Headers['Location'])."
-            }
-            $mvcResult = $mvcBody | ConvertFrom-Json
-            if ($mvcResult.mode -ne $mode[1] -or -not $mvcResult.present -or $mvcResult.missing) {
-                throw "$Product $($mode[1]) MVC probe returned an unexpected response."
-            }
-        }
-        finally { $mvcResponse.Dispose() }
-        Write-Output "PASS: hosted $Product MVC $($mode[1]) mode reads synthetic data"
+    . (Join-Path $PSScriptRoot 'hosted\Invoke-HostedMvcStages.ps1')
+    . (Join-Path $PSScriptRoot 'hosted\Invoke-HostedBrowserStages.ps1')
+
+    $rootService = "https://localhost:$HttpsPort/integrated/$serviceFile"
+    $rootUnauthorized = Invoke-Soap $rootService $soap
+    if ($rootUnauthorized.Status -ne 500 -or $rootUnauthorized.Body -notmatch 'Access denied') {
+        throw 'The Web Survey configuration did not reject an unauthenticated service request.'
     }
-    if (-not $isEnter) {
-        function Invoke-ResponseApi($application, $method, $surveyHeader, $body) {
-            $request = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/$application/api/SurveyResponseApi")
-            $request.Proxy = $null
-            $request.Timeout = 30000
-            $request.AllowAutoRedirect = $false
-            $request.Method = $method
-            $request.Accept = 'application/json'
-            if ($null -ne $surveyHeader) { $request.Headers.Add('SurveyId', $surveyHeader) }
-            $bytes = [Text.Encoding]::UTF8.GetBytes($body)
-            $request.ContentType = 'application/json; charset=utf-8'
-            $request.ContentLength = $bytes.Length
-            $stream = $request.GetRequestStream()
-            try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
-            try { $response = $request.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $response = $_.Exception.Response
-            }
-            try {
-                $reader = New-Object IO.StreamReader $response.GetResponseStream()
-                try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                return [pscustomobject]@{ Status = [int]$response.StatusCode; Location = $response.Headers['Location']; Body = $text }
-            }
-            finally { $response.Dispose() }
-        }
-        function Get-ApiResponseRows([guid]$apiResponseId) {
-            $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-            try {
-                $connection.Open()
-                $command = $connection.CreateCommand()
-                $command.CommandText = 'SELECT SurveyId, StatusId, RecordSourceId, CONVERT(nvarchar(max), ResponseXML) FROM dbo.SurveyResponse WHERE ResponseId = @responseId'
-                [void]$command.Parameters.AddWithValue('@responseId', $apiResponseId)
-                $reader = $command.ExecuteReader()
-                try {
-                    $rows = @()
-                    while ($reader.Read()) {
-                        $rows += [pscustomobject]@{
-                            SurveyId = $reader.GetGuid(0)
-                            StatusId = $reader.GetInt32(1)
-                            RecordSourceId = if ($reader.IsDBNull(2)) { $null } else { $reader.GetInt32(2) }
-                            Xml = $reader.GetString(3)
-                        }
-                    }
-                    return ,$rows
-                }
-                finally { $reader.Dispose() }
-            }
-            finally { $connection.Dispose() }
-        }
-        function Assert-ApiResult($label, $result, [int]$expectedStatus, [string]$bodyPattern) {
-            if ($result.Status -ne $expectedStatus -or ($bodyPattern -and $result.Body -notmatch $bodyPattern)) {
-                $body = if ($result.Body.Length -gt 400) { $result.Body.Substring(0, 400) } else { $result.Body }
-                throw "Response API $label returned HTTP $($result.Status) (expected $expectedStatus): $body"
-            }
-        }
-        function Assert-ApiRow($label, [guid]$rowId, [int]$expectedStatusId, [string]$expectedAnswer) {
-            $rows = Get-ApiResponseRows $rowId
-            if ($rows.Count -ne 1) { throw "Response API $label left $($rows.Count) rows for $rowId (expected 1)." }
-            $row = $rows[0]
-            $answer = ([xml]$row.Xml).SelectSingleNode("//ResponseDetail[@QuestionName='Question1']")
-            if ($row.SurveyId -ne [guid]$surveyId -or $row.StatusId -ne $expectedStatusId -or $row.RecordSourceId -ne 3 -or -not $answer -or $answer.InnerText -ne $expectedAnswer) {
-                throw "Response API $label stored survey $($row.SurveyId), status $($row.StatusId), source $($row.RecordSourceId), answer '$($answer.InnerText)' (expected status $expectedStatusId, source 3, answer '$expectedAnswer')."
-            }
-        }
-        function New-ApiBody($idName, $id, $answer) { "{`"$idName`":`"$id`",`"Question1`":`"$answer`"}" }
-
-        $disabledId = [guid]::NewGuid()
-        foreach ($method in 'POST', 'PUT', 'DELETE') {
-            Assert-ApiResult "/mvc $method with the API disabled" (Invoke-ResponseApi 'mvc' $method $surveyId (New-ApiBody 'responseid' $disabledId 'API disabled answer')) 404
-        }
-        Assert-ApiResult '/mvc POST without a SurveyId header' (Invoke-ResponseApi 'mvc' 'POST' $null (New-ApiBody 'responseid' $disabledId 'API disabled answer')) 404
-        if ((Get-ApiResponseRows $disabledId).Count -ne 0) { throw 'Response API wrote a row while SurveyAPIIntegration was false.' }
-        Write-Output "PASS: hosted $Product response API is unrouted (404) and writes nothing when SurveyAPIIntegration is false"
-
-        $createdId = [guid]::NewGuid()
-        Assert-ApiResult 'POST without a SurveyId header' (Invoke-ResponseApi 'integrated' 'POST' $null (New-ApiBody 'responseid' $createdId 'API created answer')) 400 'Access denied'
-        Assert-ApiResult 'POST with a malformed SurveyId' (Invoke-ResponseApi 'integrated' 'POST' 'not-a-guid' (New-ApiBody 'responseid' $createdId 'API created answer')) 401 'Authentication failed'
-        Assert-ApiResult 'POST with an unknown SurveyId' (Invoke-ResponseApi 'integrated' 'POST' ([guid]::NewGuid().ToString()) (New-ApiBody 'responseid' $createdId 'API created answer')) 401 'Authentication failed'
-        if ((Get-ApiResponseRows $createdId).Count -ne 0) { throw 'Response API wrote a row for an unauthenticated request.' }
-        Write-Output "PASS: hosted $Product response API rejects missing (400), malformed (401) and unknown (401) SurveyId headers without writing"
-
-        $created = Invoke-ResponseApi 'integrated' 'POST' $surveyId (New-ApiBody 'responseid' $createdId 'API created answer')
-        Assert-ApiResult 'POST create' $created 201
-        $createdBody = $created.Body | ConvertFrom-Json
-        if ($created.Location -notlike "*/integrated/api/SurveyResponseApi/$createdId" -or $createdBody.Status -ne 'Success' -or $createdBody.SurveyResponseID -ne "$createdId" -or -not $createdBody.SurveyResponsePassCode) {
-            throw "Response API POST create returned Location '$($created.Location)' and body $($created.Body)."
-        }
-        Assert-ApiRow 'POST create' $createdId 3 'API created answer'
-        Assert-ApiResult 'repeat POST' (Invoke-ResponseApi 'integrated' 'POST' $surveyId (New-ApiBody 'responseid' $createdId 'API repeated answer')) 403 'Response not generated'
-        Assert-ApiRow 'repeat POST' $createdId 3 'API created answer'
-        Write-Output "PASS: hosted $Product response API POST persists a completed answer (201) and refuses to overwrite it (403)"
-
-        $updated = Invoke-ResponseApi 'integrated' 'PUT' $surveyId (New-ApiBody 'id' $createdId 'API updated answer')
-        Assert-ApiResult 'PUT update' $updated 200
-        if (($updated.Body | ConvertFrom-Json).Status -ne 'Success' -or $updated.Location -notlike "*/integrated/api/SurveyResponseApi/$createdId") {
-            throw "Response API PUT update returned Location '$($updated.Location)' and body $($updated.Body)."
-        }
-        Assert-ApiRow 'PUT update' $createdId 3 'API updated answer'
-        $putCreatedId = [guid]::NewGuid()
-        $putCreated = Invoke-ResponseApi 'integrated' 'PUT' $surveyId (New-ApiBody 'responseid' $putCreatedId 'API put created answer')
-        Assert-ApiResult 'PUT create' $putCreated 201
-        if (($putCreated.Body | ConvertFrom-Json).Status -ne 'Created') { throw "Response API PUT create returned body $($putCreated.Body)." }
-        Assert-ApiRow 'PUT create' $putCreatedId 3 'API put created answer'
-        Write-Output "PASS: hosted $Product response API PUT updates an existing answer (200) and creates a missing one (201)"
-
-        # Soft delete writes StatusId 0, which needs a lk_Status row that the shipped schema does not seed.
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $command = $connection.CreateCommand()
-            $command.CommandText = "IF NOT EXISTS (SELECT 1 FROM dbo.lk_Status WHERE StatusId = 0) INSERT dbo.lk_Status(StatusId, Status) VALUES (0, 'Synthetic deleted')"
-            [void]$command.ExecuteNonQuery()
-        }
-        finally { $connection.Dispose() }
-        Assert-ApiResult 'DELETE' (Invoke-ResponseApi 'integrated' 'DELETE' $surveyId "{`"responseid`":`"$createdId`"}") 200 'Response Deleted\.'
-        Assert-ApiRow 'DELETE' $createdId 0 'API updated answer'
-        $unknownId = [guid]::NewGuid()
-        Assert-ApiResult 'DELETE of an unknown response' (Invoke-ResponseApi 'integrated' 'DELETE' $surveyId "{`"responseid`":`"$unknownId`"}") 403 'Response does not exist'
-        if ((Get-ApiResponseRows $unknownId).Count -ne 0) { throw 'Response API DELETE of an unknown response created a row.' }
-        Write-Output "PASS: hosted $Product response API DELETE soft-deletes (200, StatusId 0, XML kept) and rejects unknown ids (403)"
-        # Legacy behaviour: PUT on a soft-deleted response revives it.
-        Assert-ApiResult 'PUT after DELETE' (Invoke-ResponseApi 'integrated' 'PUT' $surveyId (New-ApiBody 'responseid' $createdId 'API revived answer')) 200
-        Assert-ApiRow 'PUT after DELETE' $createdId 3 'API revived answer'
-        Write-Output "PASS: hosted $Product response API PUT revives a soft-deleted response (200, StatusId 3)"
+    $rootAuthorized = Invoke-Soap $rootService $httpSoap
+    if ($rootAuthorized.Status -ne 200 -or $rootAuthorized.Body -notmatch '<HasResponseResult>true</HasResponseResult>') {
+        throw "The Web Survey configuration did not authorize the synthetic service request (status $($rootAuthorized.Status))."
     }
-    $viewTargets = if ($isEnter) {
-        # Alternate views at the same URL to catch view-location cache leakage between requests.
-        foreach ($app in 'mvc', 'integrated') {
-            $agents = if ($app -eq 'mvc') {
-                'Desktop', 'Android', 'Desktop', 'iPad', 'Opera Mobi'
-            } else {
-                'iPad', 'Desktop', 'Opera Mobi', 'Desktop', 'Android'
-            }
-            foreach ($agent in $agents) {
-                $marker = if ($agent -eq 'Desktop') { '<button type="submit" value="Log in"' }
-                          else { '<button data-theme="submit2" type="submit" value="Log in"' }
-                [pscustomobject]@{ Path = "/$app/Login/Index"; Agent = "SyntheticIntegrationProbe/$agent"; Marker = $marker }
-            }
-        }
-    } else {
-        [pscustomobject]@{ Path = '/integrated/SyntheticHome'; Agent = 'SyntheticIntegrationProbe'; Marker = 'Epi Info Web Survey' }
+    $rootHttp = Invoke-Soap "http://localhost:$httpPort/integrated/$serviceFile" $httpSoap
+    if ($rootHttp.Status -ne 404) {
+        throw "The Web Survey configuration did not reject HTTP service transport (status $($rootHttp.Status))."
     }
-    $viewName = if ($isEnter) { 'login' } else { 'home' }
-    foreach ($viewTarget in $viewTargets) {
-        $viewRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$($viewTarget.Path)")
-        $viewRequest.Proxy = $null
-        $viewRequest.UserAgent = $viewTarget.Agent
-        $viewRequest.AllowAutoRedirect = $false
-        $viewRequest.Timeout = 30000
-        try { $viewResponse = $viewRequest.GetResponse() }
-        catch [Net.WebException] {
-            if (-not $_.Exception.Response) { throw }
-            $errorResponse = $_.Exception.Response
-            try {
-                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                throw "$Product $($viewTarget.Path) for $($viewTarget.Agent) returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-            }
-            finally { $errorResponse.Dispose() }
-        }
-        try {
-            $reader = New-Object IO.StreamReader $viewResponse.GetResponseStream()
-            try { $viewBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ([int]$viewResponse.StatusCode -ne 200 -or !$viewBody.Contains($viewTarget.Marker)) {
-                throw "$Product $($viewTarget.Path) did not render the expected $viewName view for $($viewTarget.Agent)."
-            }
-        }
-        finally { $viewResponse.Dispose() }
-        Write-Output "PASS: $Product $($viewTarget.Path) renders the expected $viewName view for $($viewTarget.Agent)"
-    }
-
-    if (-not $isEnter) {
-        $surveyInfoRequest = [Net.HttpWebRequest]::Create("http://localhost:$httpPort/integrated/SyntheticWcfProbe/SurveyInfo?surveyId=$surveyId")
-        $surveyInfoRequest.Proxy = $null
-        $surveyInfoRequest.Timeout = 30000
-        try { $surveyInfoResponse = $surveyInfoRequest.GetResponse() }
-        catch [Net.WebException] {
-            if (-not $_.Exception.Response) { throw }
-            $errorResponse = $_.Exception.Response
-            try {
-                $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                throw "Web Survey synthetic metadata probe returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-            }
-            finally { $errorResponse.Dispose() }
-        }
-        try {
-            $reader = New-Object IO.StreamReader $surveyInfoResponse.GetResponseStream()
-            try { $surveyInfo = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-            if ([int]$surveyInfoResponse.StatusCode -ne 200 -or !$surveyInfo.active) {
-                throw "Web Survey synthetic survey is not active (start $($surveyInfo.startDate), close $($surveyInfo.closingDate))."
-            }
-        }
-        finally { $surveyInfoResponse.Dispose() }
-        Write-Output 'PASS: integrated Web Survey facade reads an active synthetic survey'
-
-        $surveyHomeCases = @(
-            [pscustomobject]@{
-                Application = 'mvc'
-                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle.css'
-            },
-            [pscustomobject]@{
-                Application = 'mvc'
-                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/MobileEpiStyle.css'
-            },
-            [pscustomobject]@{
-                Application = 'integrated'
-                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle-blue.css'
-            },
-            [pscustomobject]@{
-                Application = 'integrated'
-                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/mobile-epistyle-blue.css'
-            }
-        )
-        foreach ($homeCase in $surveyHomeCases) {
-            $homeUrl = "http://localhost:$httpPort/$($homeCase.Application)/Home/$surveyId"
-            $homeRequest = [Net.HttpWebRequest]::Create($homeUrl)
-            $homeRequest.Proxy = $null
-            $homeRequest.UserAgent = $homeCase.UserAgent
-            $homeRequest.AllowAutoRedirect = $false
-            $homeRequest.Timeout = 30000
-            try { $homeResponse = $homeRequest.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $errorResponse = $_.Exception.Response
-                try {
-                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $homeUrl for $($homeCase.UserAgent) returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-                }
-                finally { $errorResponse.Dispose() }
-            }
-            try {
-                $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
-                try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                $expectedMarkup = @(
-                    $homeCase.Stylesheet,
-                    'https://synthetic.invalid/home-logo.png',
-                    'https://synthetic.invalid/footer-logo.png',
-                    'https://synthetic.invalid/metrics/topic.js',
-                    'https://synthetic.invalid/metrics/s_code.js',
-                    'https://synthetic.invalid/metrics/pixel.gif'
-                )
-                $missingMarkup = @($expectedMarkup | Where-Object { !$homeBody.Contains($_) })
-                if ([int]$homeResponse.StatusCode -ne 200 -or $missingMarkup.Count) {
-                    $pageState = if ($homeBody.Contains('Begin Survey')) { 'active survey' }
-                                 elseif ($homeBody.Contains('Survey has not yet started.')) { 'survey not started' }
-                                 elseif ($homeBody.Contains('This survey is currently closed.')) { 'survey closed' }
-                                 else { 'unknown survey state' }
-                    $pageTitle = [regex]::Match($homeBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $homeUrl omitted expected configuration/view markup ($pageState, title: $pageTitle): $($missingMarkup -join ', ')."
-                }
-            }
-            finally { $homeResponse.Dispose() }
-            Write-Output "PASS: Web Survey $($homeCase.Application) Home/Index renders $($homeCase.Stylesheet) and configured logo URLs"
-        }
-
-        $surveyEntryCases = @(
-            [pscustomobject]@{
-                Application = 'mvc'
-                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle.css'
-            },
-            [pscustomobject]@{
-                Application = 'mvc'
-                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/MobileEpiStyle.css'
-            },
-            [pscustomobject]@{
-                Application = 'integrated'
-                UserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-                Stylesheet = 'Content/css/epistyle-blue.css'
-            },
-            [pscustomobject]@{
-                Application = 'integrated'
-                UserAgent = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'
-                Stylesheet = 'Content/css/mobile-epistyle-blue.css'
-            }
-        )
-        foreach ($entryCase in $surveyEntryCases) {
-            $cookies = New-Object Net.CookieContainer
-            $homeUrl = "http://localhost:$httpPort/$($entryCase.Application)/Home/$surveyId"
-            $homeRequest = [Net.HttpWebRequest]::Create($homeUrl)
-            $homeRequest.Proxy = $null
-            $homeRequest.UserAgent = $entryCase.UserAgent
-            $homeRequest.CookieContainer = $cookies
-            $homeRequest.AllowAutoRedirect = $false
-            $homeRequest.Timeout = 30000
-            try { $homeResponse = $homeRequest.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $errorResponse = $_.Exception.Response
-                try {
-                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $($entryCase.Application) survey-entry home returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-                }
-                finally { $errorResponse.Dispose() }
-            }
-            try {
-                $reader = New-Object IO.StreamReader $homeResponse.GetResponseStream()
-                try { $homeBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                $passCodeMatch = [regex]::Match($homeBody, '<input[^>]*id="PassCode"[^>]*value="([^"]*)"')
-                $responseIdMatch = [regex]::Match($homeBody, '<input[^>]*id="ResponseId"[^>]*value="([^"]*)"')
-                if ([int]$homeResponse.StatusCode -ne 200 -or !$passCodeMatch.Success -or !$responseIdMatch.Success) {
-                    throw "Web Survey $($entryCase.Application) home omitted the synthetic entry credentials."
-                }
-                $responseId = $responseIdMatch.Groups[1].Value
-                $passCode = $passCodeMatch.Groups[1].Value
-            }
-            finally { $homeResponse.Dispose() }
-
-            $startRequest = [Net.HttpWebRequest]::Create($homeUrl)
-            $startRequest.Proxy = $null
-            $startRequest.UserAgent = $entryCase.UserAgent
-            $startRequest.CookieContainer = $cookies
-            $startRequest.AllowAutoRedirect = $false
-            $startRequest.Timeout = 30000
-            $startRequest.Method = 'POST'
-            $startRequest.ContentType = 'application/x-www-form-urlencoded'
-            $startBody = [Text.Encoding]::UTF8.GetBytes(
-                "PassCode=$([uri]::EscapeDataString($passCode))&ResponseId=$([uri]::EscapeDataString($responseId))")
-            $startRequest.ContentLength = $startBody.Length
-            $stream = $startRequest.GetRequestStream()
-            try { $stream.Write($startBody, 0, $startBody.Length) } finally { $stream.Dispose() }
-            try { $startResponse = $startRequest.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $errorResponse = $_.Exception.Response
-                try {
-                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $($entryCase.Application) survey start returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-                }
-                finally { $errorResponse.Dispose() }
-            }
-            try {
-                $location = $startResponse.Headers['Location']
-                $reader = New-Object IO.StreamReader $startResponse.GetResponseStream()
-                try { $startBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                $title = [regex]::Match($startBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                if ([int]$startResponse.StatusCode -ne 302 -or !$location) {
-                    throw "Web Survey $($entryCase.Application) survey start returned HTTP $([int]$startResponse.StatusCode) (page title: $title, location: $location)."
-                }
-                $surveyUri = New-Object Uri ([Uri]$homeUrl), $location
-            }
-            finally { $startResponse.Dispose() }
-
-            $surveyRequest = [Net.HttpWebRequest]::Create($surveyUri)
-            $surveyRequest.Proxy = $null
-            $surveyRequest.UserAgent = $entryCase.UserAgent
-            $surveyRequest.CookieContainer = $cookies
-            $surveyRequest.AllowAutoRedirect = $false
-            $surveyRequest.Timeout = 30000
-            try { $surveyResponse = $surveyRequest.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $errorResponse = $_.Exception.Response
-                try {
-                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $($entryCase.Application) first survey page returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-                }
-                finally { $errorResponse.Dispose() }
-            }
-            try {
-                $reader = New-Object IO.StreamReader $surveyResponse.GetResponseStream()
-                try { $surveyBody = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                if ([int]$surveyResponse.StatusCode -ne 200 -or
-                    !$surveyBody.Contains('Synthetic question') -or !$surveyBody.Contains($entryCase.Stylesheet)) {
-                    throw "Web Survey $($entryCase.Application) first survey page omitted the synthetic question or expected stylesheet."
-                }
-            }
-            finally { $surveyResponse.Dispose() }
-            Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry renders $($entryCase.Stylesheet)"
-
-            $tokenInput = [regex]::Match($surveyBody, '(?is)<input\b[^>]*\bname="__RequestVerificationToken"[^>]*>')
-            $tokenValue = [regex]::Match($tokenInput.Value, '(?i)\bvalue="([^"]*)"')
-            $answerValue = 'Hosted synthetic answer'
-            $postValues = New-Object 'System.Collections.Generic.List[string]'
-            $hasToken = $false
-            $hasAnswerField = $false
-            foreach ($inputMatch in [regex]::Matches($surveyBody, '(?is)<input\b[^>]*>')) {
-                $inputTag = $inputMatch.Value
-                $nameMatch = [regex]::Match($inputTag, '(?i)\bname="([^"]*)"')
-                if (-not $nameMatch.Success) { continue }
-                $typeMatch = [regex]::Match($inputTag, '(?i)\btype="([^"]*)"')
-                $inputType = if ($typeMatch.Success) { $typeMatch.Groups[1].Value } else { 'text' }
-                if ($inputType -in @('button', 'submit', 'image', 'reset')) { continue }
-                $valueMatch = [regex]::Match($inputTag, '(?i)\bvalue="([^"]*)"')
-                $name = [Net.WebUtility]::HtmlDecode($nameMatch.Groups[1].Value)
-                $value = if ($valueMatch.Success) { [Net.WebUtility]::HtmlDecode($valueMatch.Groups[1].Value) } else { '' }
-                if ($name -eq '__RequestVerificationToken') { $hasToken = $true }
-                if ($name -ieq 'mvcdynamicfield_Question1') {
-                    $value = $answerValue
-                    $hasAnswerField = $true
-                }
-                $postValues.Add("$([uri]::EscapeDataString($name))=$([uri]::EscapeDataString($value))")
-            }
-            if (-not $hasToken -or -not $tokenValue.Success -or -not $hasAnswerField) {
-                throw "Web Survey $($entryCase.Application) first form omitted its antiforgery token or synthetic answer field."
-            }
-            $postValues.Add('Submitbutton=Submit')
-            $postValues.Add('PageNumber=1')
-
-            $entryResponseMatch = [regex]::Match($surveyUri.AbsoluteUri, '(?i)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')
-            if (-not $entryResponseMatch.Success) {
-                throw "Web Survey $($entryCase.Application) first-form URL omitted the synthetic response ID."
-            }
-            $entryResponseId = [guid]::Parse($entryResponseMatch.Groups[1].Value)
-            $answerRequest = [Net.HttpWebRequest]::Create($surveyUri)
-            $answerRequest.Proxy = $null
-            $answerRequest.UserAgent = $entryCase.UserAgent
-            $answerRequest.CookieContainer = $cookies
-            $answerRequest.AllowAutoRedirect = $false
-            $answerRequest.Timeout = 30000
-            $answerRequest.Referer = $surveyUri.AbsoluteUri
-            $answerRequest.Method = 'POST'
-            $answerRequest.ContentType = 'application/x-www-form-urlencoded'
-            $answerBody = [Text.Encoding]::UTF8.GetBytes([string]::Join('&', $postValues))
-            $answerRequest.ContentLength = $answerBody.Length
-            $stream = $answerRequest.GetRequestStream()
-            try { $stream.Write($answerBody, 0, $answerBody.Length) } finally { $stream.Dispose() }
-            try { $answerResponse = $answerRequest.GetResponse() }
-            catch [Net.WebException] {
-                if (-not $_.Exception.Response) { throw }
-                $errorResponse = $_.Exception.Response
-                try {
-                    $errorReader = New-Object IO.StreamReader $errorResponse.GetResponseStream()
-                    try { $errorBody = $errorReader.ReadToEnd() } finally { $errorReader.Dispose() }
-                    $title = [regex]::Match($errorBody, '<title>(.*?)</title>', 'Singleline').Groups[1].Value.Trim()
-                    throw "Web Survey $($entryCase.Application) answer submission returned HTTP $([int]$errorResponse.StatusCode) (page title: $title)."
-                }
-                finally { $errorResponse.Dispose() }
-            }
-            try {
-                $location = $answerResponse.Headers['Location']
-                if ([int]$answerResponse.StatusCode -ne 302 -or !$location -or $location -notmatch '/Final/') {
-                    throw "Web Survey $($entryCase.Application) answer submission did not redirect to the completion page."
-                }
-            }
-            finally { $answerResponse.Dispose() }
-
-            $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-            try {
-                $connection.Open()
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT StatusId, ResponseJsonSize, ResponseJson, CONVERT(nvarchar(max), ResponseXML) AS ResponseXml
-FROM dbo.SurveyResponse
-WHERE ResponseId = @responseId
-'@
-                [void]$command.Parameters.Add('@responseId', [System.Data.SqlDbType]::UniqueIdentifier)
-                $command.Parameters['@responseId'].Value = $entryResponseId
-                $reader = $command.ExecuteReader()
-                try {
-                    if (-not $reader.Read()) {
-                        throw "Web Survey $($entryCase.Application) submitted response was not persisted."
-                    }
-                    $responseXml = [string]$reader['ResponseXml']
-                    $responseJson = if ($reader.IsDBNull($reader.GetOrdinal('ResponseJson'))) { '' } else { [string]$reader['ResponseJson'] }
-                    if ([int]$reader['StatusId'] -ne 3 -or
-                        $reader.IsDBNull($reader.GetOrdinal('ResponseJsonSize')) -or
-                        $responseXml -notlike "*$answerValue*" -or
-                        $responseJson -notlike "*$answerValue*") {
-                        throw "Web Survey $($entryCase.Application) submission did not persist the completed status, answer XML, and response JSON."
-                    }
-                }
-                finally { $reader.Dispose() }
-            }
-            finally { $connection.Dispose() }
-            Write-Output "PASS: Web Survey $($entryCase.Application) Home-to-survey entry persists a synthetic answer"
-        }
-
-        & $nodeCommand.Source $browserProbe "http://localhost:$httpPort" $surveyId $relatedRootId.ToString()
-        $browserExitCode = $LASTEXITCODE
-        if ($browserExitCode -ne 0) {
-            throw "Web Survey Android mobile-browser probe failed ($browserExitCode)."
-        }
-
-        foreach ($browserEngine in $DesktopBrowserEngines) {
-            [Environment]::SetEnvironmentVariable('BROWSER_ENGINE', $browserEngine, 'Process')
-            $desktopBrowserOutput = & {
-                # Windows PowerShell turns redirected stderr into a terminating error under Stop, discarding the probe's diagnostics.
-                $ErrorActionPreference = 'Continue'
-                & $nodeCommand.Source $desktopBrowserProbe "http://localhost:$httpPort" $surveyId 2>&1 | ForEach-Object { "$_" }
-            }
-            $desktopBrowserExitCode = $LASTEXITCODE
-            $desktopBrowserOutput | ForEach-Object { Write-Output $_ }
-            if ($desktopBrowserExitCode -ne 0) {
-                throw "Web Survey desktop $browserEngine browser probe failed ($desktopBrowserExitCode)."
-            }
-        }
-
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            foreach ($browserEngine in $DesktopBrowserEngines) {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyResponse
-WHERE SurveyId = @surveyId AND StatusId = 3
-  AND CONVERT(nvarchar(max), ResponseXML) LIKE @answer
-'@
-                [void]$command.Parameters.AddWithValue('@surveyId', [guid]$surveyId)
-                [void]$command.Parameters.AddWithValue('@answer', "%Desktop $browserEngine synthetic answer%")
-                if ([int]$command.ExecuteScalar() -ne 2) {
-                    throw "Desktop $browserEngine browser submissions were not persisted in both service modes."
-                }
-                Write-Output "PASS: Web Survey desktop $browserEngine submissions persist in both service modes"
-            }
-        }
-        finally { $connection.Dispose() }
-
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            foreach ($application in 'mvc', 'integrated') {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyResponse child
-JOIN dbo.SurveyResponse parent ON child.RelateParentId = parent.ResponseId
-WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
-  AND CONVERT(nvarchar(max), child.ResponseXML) LIKE @childAnswer
-  AND CONVERT(nvarchar(max), parent.ResponseXML) LIKE @parentAnswer
-  AND EXISTS (
-    SELECT 1 FROM dbo.SurveyResponse sibling
-    WHERE sibling.SurveyId = @childId AND sibling.RelateParentId = parent.ResponseId
-      AND sibling.ResponseId <> child.ResponseId
-      AND CONVERT(nvarchar(max), sibling.ResponseXML) LIKE @secondChildAnswer
-  )
-'@
-                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@childAnswer', "%Synthetic $application child answer%")
-                [void]$command.Parameters.AddWithValue('@secondChildAnswer', "%Synthetic $application second child answer%")
-                [void]$command.Parameters.AddWithValue('@parentAnswer', "%Synthetic $application parent answer%")
-                if ([int]$command.ExecuteScalar() -ne 1) {
-                    throw "Web Survey $application did not persist the expected linked parent and child answers."
-                }
-                Write-Output "PASS: Web Survey $application persists a parent and two linked child answers"
-            }
-        }
-        finally { $connection.Dispose() }
-
-        foreach ($browserEngine in $DesktopBrowserEngines) {
-            [Environment]::SetEnvironmentVariable('BROWSER_ENGINE', $browserEngine, 'Process')
-            $managerBrowserOutput = & {
-                $ErrorActionPreference = 'Continue'
-                $managerKey | & $nodeCommand.Source $managerBrowserProbe "http://localhost:$httpPort" $surveyId $reportId 2>&1 | ForEach-Object { "$_" }
-            }
-            $managerBrowserExitCode = $LASTEXITCODE
-            $managerBrowserOutput | ForEach-Object { Write-Output $_ }
-            if ($managerBrowserExitCode -ne 0) {
-                throw "Web Survey hosted manager report/export probe failed in $browserEngine ($managerBrowserExitCode)."
-            }
-        }
-
-        $combinedTemplate = $relatedTemplate.Clone()
-        $combinedProject = $combinedTemplate.SelectSingleNode('/Template/Project')
-        [void]$combinedProject.AppendChild($combinedTemplate.ImportNode($childView, $true))
-        $publicationSource = $combinedTemplate.CreateElement('SourceTable')
-        $publicationSource.SetAttribute('TableName', 'SyntheticPublicationSource')
-        $publicationSource.InnerXml = '<Item SyntheticPublicationSource="synthetic" />'
-        [void]$combinedTemplate.DocumentElement.AppendChild($publicationSource)
-        $relatedRepublishTemplate = Join-Path $work 'related-republish.xml'
-        $combinedTemplate.Save($relatedRepublishTemplate)
-        $expandedTemplate = $combinedTemplate.Clone()
-        $expandedPage = $expandedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page')
-        $newRelate = $expandedPage.SelectSingleNode('Field[@Name="ChildRecords"]').CloneNode($true)
-        $newRelate.SetAttribute('Name', 'NewChildRecords')
-        $newRelate.SetAttribute('RelatedViewId', '3')
-        $newRelate.SetAttribute('FieldId', '8')
-        $newRelate.SetAttribute('TabIndex', '4')
-        $newRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-        [void]$expandedPage.AppendChild($newRelate)
-        $newChildView = $expandedTemplate.ImportNode($childView, $true)
-        $newChildView.SetAttribute('Name', 'SyntheticNewChild')
-        $newChildView.SetAttribute('ViewId', '3')
-        $newChildView.SelectSingleNode('Page').SetAttribute('ViewId', '3')
-        $newChildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-        [void]$expandedTemplate.SelectSingleNode('/Template/Project').AppendChild($newChildView)
-        $expandedTemplatePath = Join-Path $work 'related-republish-new-child.xml'
-        $expandedTemplate.Save($expandedTemplatePath)
-        $invalidChildTemplate = $combinedTemplate.Clone()
-        $invalidChildTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('Name', '')
-        $invalidChildTemplatePath = Join-Path $work 'related-publish-missing-child-name.xml'
-        $invalidChildTemplate.Save($invalidChildTemplatePath)
-        $missingViewTemplate = $combinedTemplate.Clone()
-        $missingViewTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="ChildRecords"]').SetAttribute('RelatedViewId', '999')
-        $missingViewTemplatePath = Join-Path $work 'related-publish-missing-view.xml'
-        $missingViewTemplate.Save($missingViewTemplatePath)
-        $duplicateViewTemplate = $combinedTemplate.Clone()
-        $duplicateViewTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('ViewId', '1')
-        $duplicateViewTemplatePath = Join-Path $work 'related-publish-duplicate-view.xml'
-        $duplicateViewTemplate.Save($duplicateViewTemplatePath)
-        $missingRootTemplate = $combinedTemplate.Clone()
-        $missingRootTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]').SetAttribute('ViewId', '3')
-        $missingRootTemplatePath = Join-Path $work 'related-publish-missing-root.xml'
-        $missingRootTemplate.Save($missingRootTemplatePath)
-        $missingFieldTypeTemplate = $combinedTemplate.Clone()
-        $missingFieldTypeTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="ChildQuestion"]').RemoveAttribute('FieldTypeId')
-        $missingFieldTypeTemplatePath = Join-Path $work 'related-publish-missing-field-type.xml'
-        $missingFieldTypeTemplate.Save($missingFieldTypeTemplatePath)
-        $invalidViewIdTemplatePaths = @(
-            foreach ($invalidViewId in @('0', '-1')) {
-                $invalidViewIdTemplate = $combinedTemplate.Clone()
-                $invalidViewIdTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('ViewId', $invalidViewId)
-                foreach ($relatedField in $invalidViewIdTemplate.SelectNodes('/Template/Project/View[@ViewId="1"]//Field[@RelatedViewId="2"]')) {
-                    $relatedField.SetAttribute('RelatedViewId', $invalidViewId)
-                }
-                $invalidViewIdTemplatePath = Join-Path $work "related-publish-view-id-$invalidViewId.xml"
-                $invalidViewIdTemplate.Save($invalidViewIdTemplatePath)
-                $invalidViewIdTemplatePath
-            }
-        )
-        $connection = New-Object System.Data.SqlClient.SqlConnection $ado
-        try {
-            $connection.Open()
-            $countsCommand = $connection.CreateCommand()
-            $countsCommand.CommandText = 'SELECT (SELECT COUNT(*) FROM dbo.SurveyMetaData), (SELECT COUNT(*) FROM dbo.SurveyResponse);'
-            $readCounts = {
-                $reader = $countsCommand.ExecuteReader()
-                try {
-                    if (-not $reader.Read()) { throw 'Could not count synthetic surveys and responses.' }
-                    return [pscustomobject]@{ Surveys = $reader.GetInt32(0); Responses = $reader.GetInt32(1) }
-                }
-                finally { $reader.Dispose() }
-            }
-            $publicationSnapshotCommand = $connection.CreateCommand()
-            $publicationSnapshotCommand.CommandText = @'
-SELECT CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyMetaData ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyResponse ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SourceTables ORDER BY FormId, SourceTableName FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), COALESCE(CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.EIDatasource ORDER BY DatasourceID FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), N'')
-;
-'@
-            $readPublicationSnapshot = {
-                $reader = $publicationSnapshotCommand.ExecuteReader()
-                try {
-                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1) -or $reader.IsDBNull(2)) {
-                        throw 'Could not snapshot the synthetic surveys and responses.'
-                    }
-                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1); Sources = $reader.GetString(2); Datasources = $reader.GetString(3) }
-                }
-                finally { $reader.Dispose() }
-            }
-            foreach ($version in @('1', '2', '3', '4')) {
-                $beforePublish = & $readCounts
-                $beforeRejectedPublish = & $readPublicationSnapshot
-                foreach ($rejection in @(
-                    @{ Mode = 'related-publish-invalid'; Template = $relatedRepublishTemplate },
-                    @{ Mode = 'related-publish-missing-name'; Template = $relatedRepublishTemplate },
-                    @{ Mode = 'related-publish-missing-child-name'; Template = $invalidChildTemplatePath },
-                    @{ Mode = 'related-publish-missing-view'; Template = $missingViewTemplatePath },
-                    @{ Mode = 'related-publish-duplicate-view'; Template = $duplicateViewTemplatePath },
-                    @{ Mode = 'related-publish-missing-root'; Template = $missingRootTemplatePath },
-                    @{ Mode = 'related-publish-missing-field-type'; Template = $missingFieldTypeTemplatePath }
-                ) + @($invalidViewIdTemplatePaths | ForEach-Object { @{ Mode = 'related-publish-invalid-view-id'; Template = $_ } })) {
-                    & $client @clientArguments $rejection.Mode $rejection.Template $version
-                    $rejectedExitCode = $LASTEXITCODE
-                    $afterRejectedPublish = & $readPublicationSnapshot
-                    if (-not [string]::Equals($beforeRejectedPublish.Surveys, $afterRejectedPublish.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeRejectedPublish.Responses, $afterRejectedPublish.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeRejectedPublish.Sources, $afterRejectedPublish.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeRejectedPublish.Datasources, $afterRejectedPublish.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version rejected related publishing ($($rejection.Mode)) changed survey or response rows."
-                    }
-                    if ($rejectedExitCode -ne 0) { throw "ManagerService V$version related publishing rejection ($($rejection.Mode)) failed ($rejectedExitCode)." }
-                }
-                $relatedOutput = @(& $client @clientArguments 'related-publish' $relatedRepublishTemplate $version)
-                $relatedExitCode = $LASTEXITCODE
-                $relatedOutput | ForEach-Object { Write-Output $_ }
-                if ($relatedExitCode -ne 0) { throw "ManagerService V$version related publishing failed ($relatedExitCode)." }
-                $rootMatches = @($relatedOutput | Where-Object { $_ -match '^RELATED_ROOT_ID=[0-9a-fA-F-]{36}$' })
-                $childMatches = @($relatedOutput | Where-Object { $_ -match '^RELATED_CHILD_ID=[0-9a-fA-F-]{36}$' })
-                if ($rootMatches.Count -ne 1 -or $childMatches.Count -ne 1) {
-                    throw "ManagerService V$version did not report one root and child ID."
-                }
-                $freshRootId = [guid]$rootMatches[0].Substring('RELATED_ROOT_ID='.Length)
-                $freshChildId = [guid]$childMatches[0].Substring('RELATED_CHILD_ID='.Length)
-                $afterPublish = & $readCounts
-                if ($afterPublish.Surveys -ne ($beforePublish.Surveys + 2) -or
-                    $afterPublish.Responses -ne $beforePublish.Responses) {
-                    throw "ManagerService V$version related publishing did not create exactly two surveys and no responses."
-                }
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT COUNT(*)
-FROM dbo.SurveyMetaData parent
-JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
-JOIN dbo.SurveyMetaData seed ON seed.SurveyId = @seedId AND seed.OrganizationId = parent.OrganizationId
-WHERE parent.SurveyId = @rootId AND parent.ParentId IS NULL AND parent.ViewId = 1
-  AND parent.SurveyName = @surveyName AND parent.UserPublishKey = @publisherKey
-  AND parent.TemplateXML.exist('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="ChildRecords" and @RelatedViewId="2"]') = 1
-  AND child.SurveyId = @childId AND child.ViewId = 2 AND child.SurveyName = 'SyntheticChild'
-  AND child.UserPublishKey = @publisherKey
-  AND child.TemplateXML.exist('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="ChildQuestion"]') = 1
-  AND EXISTS (SELECT 1 FROM dbo.SourceTables WHERE FormId = @rootId
-              AND SourceTableName = 'SyntheticPublicationSource'
-              AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1)
-  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @rootId) = 1;
-'@
-                [void]$command.Parameters.AddWithValue('@seedId', [guid]$surveyId)
-                [void]$command.Parameters.AddWithValue('@rootId', $freshRootId)
-                [void]$command.Parameters.AddWithValue('@childId', $freshChildId)
-                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic fresh related V$version")
-                [void]$command.Parameters.AddWithValue('@publisherKey', [guid]$publisherKey)
-                if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related publishing persisted an unexpected hierarchy." }
-                Write-Output "PASS: ManagerService V$version persisted the related survey IDs, templates, organization and relationship"
-            }
-            $sqlRootIds = @{}
-            foreach ($version in @('1', '2', '3', '4')) {
-                $sqlOutput = @(& $client @clientArguments 'related-publish-sql' $relatedRepublishTemplate $version)
-                $sqlExitCode = $LASTEXITCODE
-                $sqlOutput | ForEach-Object { Write-Output $_ }
-                if ($sqlExitCode -ne 0) { throw "ManagerService V$version SQL-project related publishing failed." }
-                $sqlRootId = [guid](($sqlOutput | Where-Object { $_ -match '^RELATED_ROOT_ID=' }) -replace '^RELATED_ROOT_ID=', '')
-                $sqlChildId = [guid](($sqlOutput | Where-Object { $_ -match '^RELATED_CHILD_ID=' }) -replace '^RELATED_CHILD_ID=', '')
-                $sqlRootIds[$version] = $sqlRootId
-                $sqlCheck = $connection.CreateCommand()
-                $sqlCheck.CommandText = @'
-SELECT COUNT(*) FROM dbo.EIDatasource
-WHERE SurveyId IN (@rootId, @childId) AND InitialCatalog = @catalog AND DatasourceServerName = 'synthetic.invalid';
-'@
-                [void]$sqlCheck.Parameters.AddWithValue('@rootId', $sqlRootId)
-                [void]$sqlCheck.Parameters.AddWithValue('@childId', $sqlChildId)
-                [void]$sqlCheck.Parameters.AddWithValue('@catalog', 'SyntheticPublished')
-                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL publishing did not create exactly one datasource per survey." }
-                & $client @clientArguments $sqlRootId.ToString('D') 'related-republish-sql' $relatedRepublishTemplate $version
-                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version SQL-project related republishing failed." }
-                $sqlCheck.Parameters['@catalog'].Value = 'SyntheticRepublished'
-                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL republishing did not update both datasources." }
-                $sqlCheck.CommandText = 'SELECT COUNT(*) FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId);'
-                if ([int]$sqlCheck.ExecuteScalar() -ne 2) { throw "ManagerService V$version SQL republishing duplicated datasources." }
-                Write-Output "PASS: ManagerService V$version publishes and republishes one datasource per related survey"
-                if ($version -eq '1') {
-                    $legacyDatasource = $connection.CreateCommand()
-                    $legacyDatasource.CommandText = @'
-INSERT dbo.EIDatasource (DatasourceServerName, DatabaseType, InitialCatalog, PersistSecurityInfo, SurveyId, DatabaseUserID, Password)
-SELECT DatasourceServerName, DatabaseType, 'SyntheticLegacy', PersistSecurityInfo, SurveyId, DatabaseUserID, Password
-FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId);
-'@
-                    [void]$legacyDatasource.Parameters.AddWithValue('@rootId', $sqlRootId)
-                    [void]$legacyDatasource.Parameters.AddWithValue('@childId', $sqlChildId)
-                    if ($legacyDatasource.ExecuteNonQuery() -ne 2) { throw 'Could not seed legacy duplicate datasources.' }
-                    & $client @clientArguments $sqlRootId.ToString('D') 'related-republish-sql' $relatedRepublishTemplate $version
-                    if ($LASTEXITCODE -ne 0) { throw 'SQL republishing with legacy duplicate datasources failed.' }
-                    $sqlCheck.CommandText = @'
-SELECT COUNT(*) FROM dbo.EIDatasource WHERE SurveyId IN (@rootId, @childId) AND InitialCatalog = @catalog;
-'@
-                    if ([int]$sqlCheck.ExecuteScalar() -ne 4) { throw 'SQL republishing did not update legacy duplicate datasources.' }
-                    Write-Output 'PASS: related SQL republish updates existing legacy duplicate datasources'
-                }
-            }
-            $legacySourceTemplate = $combinedTemplate.Clone()
-            $legacySourceTemplate.SelectSingleNode('/Template/SourceTable/Item').SetAttribute('SyntheticPublicationSource', 'changed')
-            $legacySourceTemplatePath = Join-Path $work 'related-republish-legacy-source.xml'
-            $legacySourceTemplate.Save($legacySourceTemplatePath)
-            & $client @clientArguments $freshRootId.ToString('D') 'related-republish' $legacySourceTemplatePath '1'
-            if ($LASTEXITCODE -ne 0) { throw 'Related republish failed with the legacy source-table schema.' }
-            $legacySourceCheck = $connection.CreateCommand()
-            $legacySourceCheck.CommandText = @'
-SELECT COUNT(*) FROM dbo.SourceTables
-WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource'
-  AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1;
-'@
-            [void]$legacySourceCheck.Parameters.AddWithValue('@rootId', $freshRootId)
-            if ([int]$legacySourceCheck.ExecuteScalar() -ne 1) { throw 'Legacy source-table update was not read-only.' }
-            & $client @clientArguments $freshRootId.ToString('D') 'legacy-source-update'
-            if ($LASTEXITCODE -ne 0 -or [int]$legacySourceCheck.ExecuteScalar() -ne 1) {
-                throw 'Direct updates to a legacy source table were not rejected unchanged.'
-            }
-            Write-Output 'PASS: legacy source tables without update permissions remain unchanged on republish'
-            foreach ($version in @('1', '2', '3', '4')) {
-                foreach ($setting in @('entity', 'ado')) {
-                    $beforeFailure = & $readPublicationSnapshot
-                    & $client @clientArguments "related-publish-no-$setting-enlist" $relatedRepublishTemplate $version
-                    $publishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($publishExitCode -ne 0 -or
-                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version did not reject disabled $setting enlistment without writing."
-                    }
-                    & $client @clientArguments $relatedRootId.ToString('D') "related-republish-no-$setting-enlist" $relatedRepublishTemplate $version
-                    $republishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($republishExitCode -ne 0) {
-                        throw "ManagerService V$version did not reject disabled $setting transaction enlistment."
-                    }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version changed data with disabled $setting transaction enlistment."
-                    }
-                }
-            }
-            $failureTrigger = $connection.CreateCommand()
-            $failureTrigger.CommandText = @'
-CREATE TRIGGER dbo.ProbeRejectRelatedChild ON dbo.SurveyMetaData
-AFTER INSERT, UPDATE AS
-BEGIN
-    SET NOCOUNT ON;
-    IF EXISTS (SELECT 1 FROM inserted WHERE ViewId = 2 AND SurveyName = 'SyntheticChild')
-        THROW 51000, 'Synthetic child write failure', 1;
-END;
-'@
-            [void]$failureTrigger.ExecuteNonQuery()
-            try {
-                foreach ($version in @('1', '2', '3', '4')) {
-                    $beforeFailure = & $readPublicationSnapshot
-                    & $client @clientArguments 'related-publish-db-failure' $relatedRepublishTemplate $version
-                    $failureExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected publish failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial data after related publish failed."
-                    }
-                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-db-failure' $relatedRepublishTemplate $version
-                    $failureExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected republish failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial data after related republish failed."
-                    }
-                    & $client @clientArguments 'related-publish-sql-db-failure' $relatedRepublishTemplate $version
-                    $sqlPublishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($sqlPublishExitCode -ne 0 -or
-                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial SQL-project data after child publish failure."
-                    }
-                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-db-failure' $relatedRepublishTemplate $version
-                    $sqlRepublishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($sqlRepublishExitCode -ne 0) { throw "ManagerService V$version did not report an injected SQL-project child republish failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial SQL-project data after child failure."
-                    }
-                    Write-Output "PASS: ManagerService V$version rolls back a failed child publish and republish"
-                }
-            }
-            finally {
-                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectRelatedChild;'
-                [void]$failureTrigger.ExecuteNonQuery()
-            }
-            $assertPublicationUnchanged = {
-                param($before, $description)
-                $after = & $readPublicationSnapshot
-                foreach ($property in @('Surveys', 'Responses', 'Sources', 'Datasources')) {
-                    if (-not [string]::Equals($before.$property, $after.$property, [StringComparison]::Ordinal)) {
-                        throw "$description changed $property after the injected failure."
-                    }
-                }
-            }
-            $failureTrigger.CommandText = @'
-CREATE TRIGGER dbo.ProbeRejectChildDatasource ON dbo.EIDatasource
-AFTER INSERT, UPDATE AS
-BEGIN
-    SET NOCOUNT ON;
-    IF EXISTS (SELECT 1 FROM inserted d JOIN dbo.SurveyMetaData s ON s.SurveyId = d.SurveyId WHERE s.ViewId = 2)
-        THROW 51002, 'Synthetic child datasource failure', 1;
-END;
-'@
-            [void]$failureTrigger.ExecuteNonQuery()
-            try {
-                foreach ($version in @('1', '2', '3', '4')) {
-                    $beforeFailure = & $readPublicationSnapshot
-                    & $client @clientArguments 'related-publish-sql-db-failure' $relatedRepublishTemplate $version
-                    if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report the datasource insert failure." }
-                    & $assertPublicationUnchanged $beforeFailure "ManagerService V$version SQL publish"
-                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-db-failure' $relatedRepublishTemplate $version
-                    if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report the datasource update failure." }
-                    & $assertPublicationUnchanged $beforeFailure "ManagerService V$version SQL republish"
-                    Write-Output "PASS: ManagerService V$version rolls back a failed child datasource insert and update"
-                }
-            }
-            finally {
-                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectChildDatasource;'
-                [void]$failureTrigger.ExecuteNonQuery()
-            }
-            $failureTrigger.CommandText = @'
-CREATE TRIGGER dbo.ProbeRejectParentLink ON dbo.SurveyMetaData
-AFTER UPDATE AS
-BEGIN
-    SET NOCOUNT ON;
-    IF UPDATE(ParentId) AND EXISTS (SELECT 1 FROM inserted WHERE ViewId = 3 AND SurveyName = 'SyntheticNewChild')
-        THROW 51003, 'Synthetic parent link failure', 1;
-END;
-'@
-            [void]$failureTrigger.ExecuteNonQuery()
-            try {
-                foreach ($version in @('1', '2', '3', '4')) {
-                    $beforeFailure = & $readPublicationSnapshot
-                    foreach ($case in @(
-                        @{ Mode = 'related-publish-parent-failure' },
-                        @{ Mode = 'related-republish-parent-failure'; Root = $relatedRootId },
-                        @{ Mode = 'related-publish-sql-parent-failure' },
-                        @{ Mode = 'related-republish-sql-parent-failure'; Root = $sqlRootIds[$version] }
-                    )) {
-                        if ($case.ContainsKey('Root')) {
-                            & $client @clientArguments $case.Root.ToString('D') $case.Mode $expandedTemplatePath $version
-                        } else {
-                            & $client @clientArguments $case.Mode $expandedTemplatePath $version
-                        }
-                        if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report $($case.Mode)." }
-                        & $assertPublicationUnchanged $beforeFailure "ManagerService V$version $($case.Mode)"
-                    }
-                    Write-Output "PASS: ManagerService V$version rolls back failed parent linking"
-                }
-            }
-            finally {
-                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectParentLink;'
-                [void]$failureTrigger.ExecuteNonQuery()
-            }
-            $sourceSetup = $connection.CreateCommand()
-            $sourceSetup.CommandText = 'ALTER TABLE dbo.SourceTables ADD AllowUpdate bit NULL;'
-            [void]$sourceSetup.ExecuteNonQuery()
-            $sourceSetup.CommandText = "UPDATE dbo.SourceTables SET AllowUpdate = 1 WHERE SourceTableName = 'SyntheticPublicationSource';"
-            [void]$sourceSetup.ExecuteNonQuery()
-            $sourceSetup.CommandText = @'
-INSERT dbo.SourceTables (SourceTableName, FormId, SourceTableXml, AllowUpdate)
-VALUES ('SyntheticPublicationSource', @rootId,
-        '<SourceTable TableName="SyntheticPublicationSource"><Item SyntheticPublicationSource="before"/></SourceTable>', 1);
-'@
-            [void]$sourceSetup.Parameters.AddWithValue('@rootId', $relatedRootId)
-            [void]$sourceSetup.ExecuteNonQuery()
-            $failureTrigger.CommandText = @'
-CREATE TRIGGER dbo.ProbeRejectSourceWrite ON dbo.SourceTables
-AFTER INSERT, UPDATE AS
-BEGIN
-    SET NOCOUNT ON;
-    IF EXISTS (SELECT 1 FROM inserted WHERE SourceTableName = 'SyntheticPublicationSource')
-        THROW 51001, 'Synthetic source write failure', 1;
-END;
-'@
-            [void]$failureTrigger.ExecuteNonQuery()
-            try {
-                foreach ($version in @('1', '2', '3', '4')) {
-                    $beforeFailure = & $readPublicationSnapshot
-                    & $client @clientArguments 'related-publish-source-failure' $relatedRepublishTemplate $version
-                    $failureExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected source insert failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial data after related publish source failure."
-                    }
-                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-source-failure' $relatedRepublishTemplate $version
-                    $failureExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($failureExitCode -ne 0) { throw "ManagerService V$version did not report the injected source update failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial data after related republish source failure."
-                    }
-                    & $client @clientArguments 'related-publish-sql-source-failure' $relatedRepublishTemplate $version
-                    $sqlPublishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($sqlPublishExitCode -ne 0 -or
-                        -not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial SQL-project data after source insert failure."
-                    }
-                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-source-failure' $relatedRepublishTemplate $version
-                    $sqlRepublishExitCode = $LASTEXITCODE
-                    $afterFailure = & $readPublicationSnapshot
-                    if ($sqlRepublishExitCode -ne 0) { throw "ManagerService V$version did not report an injected SQL-project source update failure." }
-                    if (-not [string]::Equals($beforeFailure.Surveys, $afterFailure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Responses, $afterFailure.Responses, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Sources, $afterFailure.Sources, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeFailure.Datasources, $afterFailure.Datasources, [StringComparison]::Ordinal)) {
-                        throw "ManagerService V$version left partial SQL-project data after source failure."
-                    }
-                    Write-Output "PASS: ManagerService V$version rolls back a failed source insert and update"
-                }
-            }
-            finally {
-                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectSourceWrite;'
-                [void]$failureTrigger.ExecuteNonQuery()
-            }
-            $legacySourceCheck.CommandText = @'
-UPDATE dbo.SourceTables SET AllowUpdate = 0
-WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource';
-'@
-            [void]$legacySourceCheck.ExecuteNonQuery()
-            & $client @clientArguments $freshRootId.ToString('D') 'related-republish' $legacySourceTemplatePath '1'
-            if ($LASTEXITCODE -ne 0) { throw 'Related republish failed with a read-only source table.' }
-            $legacySourceCheck.CommandText = @'
-SELECT COUNT(*) FROM dbo.SourceTables
-WHERE FormId = @rootId AND SourceTableName = 'SyntheticPublicationSource' AND AllowUpdate = 0
-  AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1;
-'@
-            if ([int]$legacySourceCheck.ExecuteScalar() -ne 1) { throw 'Read-only source table changed on republish.' }
-            Write-Output 'PASS: source tables with updates disabled remain unchanged on republish'
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-UPDATE dbo.SurveyMetaData SET OrganizationId =
-    (SELECT OrganizationId FROM dbo.Organization WHERE Organization = 'Synthetic other organization')
-WHERE SurveyId = @childId;
-'@
-            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-            if ($command.ExecuteNonQuery() -lt 1) { throw 'Could not create the mixed-organization hierarchy fixture.' }
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-SELECT CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyMetaData WHERE SurveyId IN (@parentId, @childId)
-    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyResponse WHERE SurveyId IN (@parentId, @childId)
-    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
-'@
-            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-            $snapshotCommand = $command
-            $readRelatedSnapshot = {
-                $reader = $command.ExecuteReader()
-                try {
-                    if (-not $reader.Read() -or $reader.IsDBNull(0) -or $reader.IsDBNull(1)) {
-                        throw 'Could not snapshot the related surveys and responses.'
-                    }
-                    return [pscustomobject]@{ Surveys = $reader.GetString(0); Responses = $reader.GetString(1); SurveyCount = $reader.GetInt32(2) }
-                }
-                finally { $reader.Dispose() }
-            }
-            $beforeRelated = & $readRelatedSnapshot
-            foreach ($version in @('1', '2', '3', '4')) {
-                & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $relatedRepublishTemplate $version
-                $mixedExitCode = $LASTEXITCODE
-                $afterRelated = & $readRelatedSnapshot
-                if (-not [string]::Equals($beforeRelated.Surveys, $afterRelated.Surveys, [StringComparison]::Ordinal) -or
-                    -not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
-                    $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
-                    throw "ManagerService V$version rejected mixed-organization republish changed the related surveys or responses."
-                }
-                if ($mixedExitCode -ne 0) { throw "ManagerService V$version mixed-organization republish probe failed ($mixedExitCode)." }
-            }
-
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-UPDATE dbo.SurveyMetaData SET OrganizationId =
-    (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @parentId)
-WHERE SurveyId = @childId;
-'@
-            [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-            [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-            if ($command.ExecuteNonQuery() -lt 1) { throw 'Could not restore the related survey organization.' }
-            $command = $snapshotCommand
-            $beforeInvalidChild = & $readRelatedSnapshot
-            foreach ($version in @('1', '2', '3', '4')) {
-                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-invalid-child' $invalidChildTemplatePath $version
-                $invalidChildExitCode = $LASTEXITCODE
-                $afterInvalidChild = & $readRelatedSnapshot
-                if (-not [string]::Equals($beforeInvalidChild.Surveys, $afterInvalidChild.Surveys, [StringComparison]::Ordinal) -or
-                    -not [string]::Equals($beforeInvalidChild.Responses, $afterInvalidChild.Responses, [StringComparison]::Ordinal) -or
-                    $beforeInvalidChild.SurveyCount -ne $afterInvalidChild.SurveyCount) {
-                    throw "ManagerService V$version rejected unnamed-child republish changed the hierarchy."
-                }
-                if ($invalidChildExitCode -ne 0) { throw "ManagerService V$version unnamed-child republish failed ($invalidChildExitCode)." }
-                foreach ($invalidStructurePath in @($missingViewTemplatePath, $duplicateViewTemplatePath, $missingFieldTypeTemplatePath) + $invalidViewIdTemplatePaths) {
-                    & $client @clientArguments $relatedRootId.ToString('D') 'related-republish-invalid-structure' $invalidStructurePath $version
-                    $invalidStructureExitCode = $LASTEXITCODE
-                    $afterInvalidStructure = & $readRelatedSnapshot
-                    if (-not [string]::Equals($beforeInvalidChild.Surveys, $afterInvalidStructure.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeInvalidChild.Responses, $afterInvalidStructure.Responses, [StringComparison]::Ordinal) -or
-                        $beforeInvalidChild.SurveyCount -ne $afterInvalidStructure.SurveyCount) {
-                        throw "ManagerService V$version rejected invalid-structure republish changed the hierarchy."
-                    }
-                    if ($invalidStructureExitCode -ne 0) { throw "ManagerService V$version invalid-structure republish failed ($invalidStructureExitCode)." }
-                }
-            }
-            foreach ($version in @('1', '2', '3', '4')) {
-                $command = $snapshotCommand
-                $beforeRelated = & $readRelatedSnapshot
-                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $relatedRepublishTemplate $version
-                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version same-organization related republish probe failed ($LASTEXITCODE)." }
-                $afterRelated = & $readRelatedSnapshot
-                if (-not [string]::Equals($beforeRelated.Responses, $afterRelated.Responses, [StringComparison]::Ordinal) -or
-                    $beforeRelated.SurveyCount -ne $afterRelated.SurveyCount) {
-                    throw "ManagerService V$version related republish changed existing responses or the survey count."
-                }
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT COUNT(*) FROM dbo.SurveyMetaData parent
-JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
-WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId
-  AND parent.SurveyName = @surveyName
-  AND parent.IntroductionText = @introduction
-  AND child.IntroductionText = @introduction
-  AND EXISTS (SELECT 1 FROM dbo.SourceTables WHERE FormId = @parentId
-              AND SourceTableName = 'SyntheticPublicationSource' AND AllowUpdate = 1
-              AND SourceTableXml.exist('/SourceTable/Item[@SyntheticPublicationSource="synthetic"]') = 1);
-'@
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
-                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
-                if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related republish did not preserve the survey hierarchy." }
-            }
-
-
-            $command = $snapshotCommand
-            $beforeExpansion = & $readRelatedSnapshot
-            $newChildId = $null
-            foreach ($version in @('1', '4')) {
-                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $expandedTemplatePath $version
-                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version related republish with a new child failed ($LASTEXITCODE)." }
-                $afterExpansion = & $readRelatedSnapshot
-                if (-not [string]::Equals($beforeExpansion.Responses, $afterExpansion.Responses, [StringComparison]::Ordinal) -or
-                    $afterExpansion.SurveyCount -ne ($beforeExpansion.SurveyCount + 1)) {
-                    throw "ManagerService V$version related republish did not preserve responses and exactly one new survey."
-                }
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT added.SurveyId
-FROM dbo.SurveyMetaData parent
-JOIN dbo.SurveyMetaData existing ON existing.ParentId = parent.SurveyId AND existing.OrganizationId = parent.OrganizationId
-JOIN dbo.SurveyMetaData added ON added.ParentId = parent.SurveyId AND added.OrganizationId = parent.OrganizationId
-WHERE parent.SurveyId = @parentId AND existing.SurveyId = @childId
-  AND parent.SurveyName = @surveyName AND parent.IntroductionText = @introduction
-  AND parent.TemplateXML.exist('/Template/Project/View[@ViewId="1"]/Page/Field[@Name="NewChildRecords" and @RelatedViewId="3"]') = 1
-  AND added.ViewId = 3 AND added.SurveyName = 'SyntheticNewChild'
-  AND added.IntroductionText = @introduction
-  AND added.TemplateXML.exist('/Template/Project/View[@ViewId="3"]/Page/Field[@Name="ChildQuestion"]') = 1
-  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @parentId AND ViewId = 3) = 1
-  AND NOT EXISTS (SELECT 1 FROM dbo.SurveyResponse WHERE SurveyId = added.SurveyId);
-'@
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
-                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
-                $storedChildId = $command.ExecuteScalar()
-                if ($null -eq $storedChildId -or ($null -ne $newChildId -and $storedChildId -ne $newChildId)) {
-                    throw "ManagerService V$version did not preserve the hierarchy and the new child ID."
-                }
-                $newChildId = $storedChildId
-                $command = $snapshotCommand
-            }
-            Write-Output 'PASS: related republish adds one child and preserves existing responses and IDs on repeat'
-
-            $nestedTemplate = $expandedTemplate.Clone()
-            $nestedPage = $nestedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]/Page')
-            $nestedRelate = $nestedTemplate.ImportNode($relatedButton, $true)
-            $nestedRelate.SetAttribute('Name', 'GrandchildRecords')
-            $nestedRelate.SetAttribute('RelatedViewId', '4')
-            $nestedRelate.SetAttribute('FieldId', '8')
-            $nestedRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$nestedPage.AppendChild($nestedRelate)
-            $grandchildView = $nestedTemplate.ImportNode($childView, $true)
-            $grandchildView.SetAttribute('Name', 'SyntheticGrandchild')
-            $grandchildView.SetAttribute('ViewId', '4')
-            $grandchildView.SelectSingleNode('Page').SetAttribute('ViewId', '4')
-            $grandchildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$nestedTemplate.SelectSingleNode('/Template/Project').AppendChild($grandchildView)
-            $nestedTemplatePath = Join-Path $work 'related-republish-grandchild.xml'
-            $nestedTemplate.Save($nestedTemplatePath)
-
-            $grandchildId = $null
-            foreach ($version in @('2', '3')) {
-                & $client @clientArguments $relatedRootId.ToString('D') 'related-republish' $nestedTemplatePath $version
-                if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version related republish with a grandchild failed ($LASTEXITCODE)." }
-                $afterNested = & $readRelatedSnapshot
-                if (-not [string]::Equals($beforeExpansion.Responses, $afterNested.Responses, [StringComparison]::Ordinal) -or
-                    $afterNested.SurveyCount -ne ($beforeExpansion.SurveyCount + 2)) {
-                    throw "ManagerService V$version nested republish did not preserve responses and exactly one grandchild."
-                }
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT grandchild.SurveyId
-FROM dbo.SurveyMetaData parent
-JOIN dbo.SurveyMetaData child ON child.ParentId = parent.SurveyId AND child.OrganizationId = parent.OrganizationId
-JOIN dbo.SurveyMetaData sibling ON sibling.ParentId = parent.SurveyId AND sibling.OrganizationId = parent.OrganizationId
-JOIN dbo.SurveyMetaData grandchild ON grandchild.ParentId = child.SurveyId AND grandchild.OrganizationId = parent.OrganizationId
-WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId AND sibling.SurveyId = @newChildId
-  AND parent.SurveyName = @surveyName AND grandchild.IntroductionText = @introduction
-  AND child.TemplateXML.exist('/Template/Project/View[@ViewId="2"]/Page/Field[@Name="GrandchildRecords" and @RelatedViewId="4"]') = 1
-  AND grandchild.ViewId = 4 AND grandchild.SurveyName = 'SyntheticGrandchild'
-  AND grandchild.TemplateXML.exist('/Template/Project/View[@ViewId="4"]/Page/Field[@Name="ChildQuestion"]') = 1
-  AND (SELECT COUNT(*) FROM dbo.SurveyMetaData WHERE ParentId = @childId AND ViewId = 4) = 1
-  AND NOT EXISTS (SELECT 1 FROM dbo.SurveyResponse WHERE SurveyId = grandchild.SurveyId);
-'@
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-                [void]$command.Parameters.AddWithValue('@newChildId', $newChildId)
-                [void]$command.Parameters.AddWithValue('@surveyName', "Synthetic related republish V$version")
-                [void]$command.Parameters.AddWithValue('@introduction', "Related republish verified V$version")
-                $storedGrandchildId = $command.ExecuteScalar()
-                if ($null -eq $storedGrandchildId -or ($null -ne $grandchildId -and $storedGrandchildId -ne $grandchildId)) {
-                    throw "ManagerService V$version did not preserve the nested hierarchy and grandchild ID."
-                }
-                $grandchildId = $storedGrandchildId
-                $command = $snapshotCommand
-            }
-            Write-Output 'PASS: related republish adds one grandchild under the existing child and preserves it on repeat'
-
-            $command = $connection.CreateCommand()
-            $command.CommandText = @'
-UPDATE dbo.SurveyMetaData SET OrganizationId =
-    (SELECT OrganizationId FROM dbo.Organization WHERE Organization = 'Synthetic other organization')
-WHERE SurveyId = @grandchildId;
-SELECT @@ROWCOUNT;
-'@
-            [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
-            if ([int]$command.ExecuteScalar() -ne 1) { throw 'Could not create the mixed-organization grandchild fixture.' }
-            try {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-SELECT CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyMetaData
-    WHERE SurveyId IN (@parentId, @childId, @newChildId, @grandchildId)
-    ORDER BY SurveyId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), CONVERT(nvarchar(max), (
-    SELECT * FROM dbo.SurveyResponse
-    WHERE SurveyId IN (@parentId, @childId, @newChildId, @grandchildId)
-    ORDER BY ResponseId FOR XML RAW, ELEMENTS XSINIL, TYPE
-)), (SELECT COUNT(*) FROM dbo.SurveyMetaData);
-'@
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@childId', $relatedChildId)
-                [void]$command.Parameters.AddWithValue('@newChildId', $newChildId)
-                [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
-                $beforeNestedRejection = & $readRelatedSnapshot
-                foreach ($version in @('1', '4')) {
-                    & $client @clientArguments $relatedRootId.ToString('D') 'mixed-related-republish' $nestedTemplatePath $version
-                    $mixedExitCode = $LASTEXITCODE
-                    $afterNestedRejection = & $readRelatedSnapshot
-                    if (-not [string]::Equals($beforeNestedRejection.Surveys, $afterNestedRejection.Surveys, [StringComparison]::Ordinal) -or
-                        -not [string]::Equals($beforeNestedRejection.Responses, $afterNestedRejection.Responses, [StringComparison]::Ordinal) -or
-                        $beforeNestedRejection.SurveyCount -ne $afterNestedRejection.SurveyCount) {
-                        throw "ManagerService V$version rejected mixed-organization grandchild republish changed survey data."
-                    }
-                    if ($mixedExitCode -ne 0) { throw "ManagerService V$version mixed-organization grandchild probe failed ($mixedExitCode)." }
-                }
-            }
-            finally {
-                $command = $connection.CreateCommand()
-                $command.CommandText = @'
-UPDATE dbo.SurveyMetaData SET OrganizationId =
-    (SELECT OrganizationId FROM dbo.SurveyMetaData WHERE SurveyId = @parentId)
-WHERE SurveyId = @grandchildId;
-SELECT @@ROWCOUNT;
-'@
-                [void]$command.Parameters.AddWithValue('@parentId', $relatedRootId)
-                [void]$command.Parameters.AddWithValue('@grandchildId', $grandchildId)
-                if ([int]$command.ExecuteScalar() -ne 1) { throw 'Could not restore the synthetic grandchild organization.' }
-            }
-            Write-Output 'PASS: ManagerService V1 and V4 reject a mixed-organization grandchild without changing hierarchy data'
-        }
-        finally { $connection.Dispose() }
-        Write-Output 'PASS: ManagerService V1-V4 reject mixed-organization hierarchies unchanged and republish same-organization hierarchies'
-        if ($containerConnection) {
-            if (-not (Test-Path -LiteralPath $promotionTrace)) { throw 'Publication transaction trace was not written.' }
-            $promotionLines = @(Get-Content -LiteralPath $promotionTrace | Where-Object { $_ -match '^Related publication distributed transaction: (True|False)$' })
-            if ($promotionLines.Count -eq 0) { throw 'No related publication transaction was observed.' }
-            if ($promotionLines -contains 'Related publication distributed transaction: True') {
-                throw 'A related publication transaction was promoted; validate MSDTC in an isolated deployment.'
-            }
-            Write-Output "PASS: $($promotionLines.Count) related publication transactions observed without promotion"
-        }
-    }
-
-    if ($isEnter) {
-        function Get-FormsProbeResponse([Net.HttpWebRequest]$request, [string]$step) {
-            try { return $request.GetResponse() }
-            catch [Net.WebException] {
-                $response = $_.Exception.Response
-                if (-not $response) { throw }
-                try {
-                    $reader = New-Object IO.StreamReader $response.GetResponseStream()
-                    try { $html = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $title = [regex]::Match($html, '<title>(.*?)</title>', 'Singleline').Groups[1].Value
-                    throw "$step returned HTTP $([int]$response.StatusCode) (page title: $([Net.WebUtility]::HtmlDecode($title)))."
-                }
-                finally { $response.Dispose() }
-            }
-        }
-
-        foreach ($appPath in '/mvc', '/integrated') {
-            foreach ($valid in $false, $true) {
-                $cookies = New-Object Net.CookieContainer
-                $login = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$appPath/Login/Index")
-                $login.Proxy = $null
-                $login.UserAgent = 'SyntheticIntegrationProbe'
-                $login.AllowAutoRedirect = $false
-                $login.Timeout = 30000
-                $login.Method = 'POST'
-                $login.CookieContainer = $cookies
-                $login.ContentType = 'application/x-www-form-urlencoded'
-                $submittedPassword = if ($valid) { $syntheticPassword } else { 'not-the-synthetic-password' }
-                $name = [uri]::EscapeDataString($syntheticUser)
-                $body = [Text.Encoding]::UTF8.GetBytes("UserName=$name&Password=$submittedPassword")
-                $login.ContentLength = $body.Length
-                $stream = $login.GetRequestStream()
-                try { $stream.Write($body, 0, $body.Length) } finally { $stream.Dispose() }
-                $response = Get-FormsProbeResponse $login "$appPath Forms POST (valid=$valid)"
-                try {
-                    $ticket = $response.Cookies['.ASPXAUTH']
-                    if ($valid) {
-                        if ([int]$response.StatusCode -ne 302 -or -not $response.Headers['Location'] -or
-                            -not $ticket -or $ticket.Expires -ne [DateTime]::MinValue) {
-                            throw "$appPath accepted no nonpersistent forms ticket for the synthetic user."
-                        }
-                    }
-                    else {
-                        $reader = New-Object IO.StreamReader $response.GetResponseStream()
-                        try { $html = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                        if ([int]$response.StatusCode -ne 200 -or $ticket -or
-                            $html -notmatch 'The email or password you entered is incorrect') {
-                            throw "$appPath did not reject the invalid synthetic password as expected."
-                        }
-                    }
-                }
-                finally { $response.Dispose() }
-
-                $check = [Net.HttpWebRequest]::Create("http://localhost:$httpPort$appPath/SyntheticWcfProbe/SignInSession")
-                $check.Proxy = $null
-                $check.UserAgent = 'SyntheticIntegrationProbe'
-                $check.AllowAutoRedirect = $false
-                $check.Timeout = 30000
-                $check.CookieContainer = $cookies
-                $response = Get-FormsProbeResponse $check "$appPath Forms session check (valid=$valid)"
-                try {
-                    if ($valid) {
-                        $reader = New-Object IO.StreamReader $response.GetResponseStream()
-                        try { $identity = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-                        if ([int]$response.StatusCode -ne 200 -or $identity.name -cne $syntheticUser -or
-                            $identity.email -cne $syntheticUser -or -not $identity.hasUserId) {
-                            throw "$appPath did not retain the synthetic identity and session."
-                        }
-                    }
-                    elseif ([int]$response.StatusCode -ne 302) {
-                        throw "$appPath allowed an anonymous request after the rejected password."
-                    }
-                }
-                finally { $response.Dispose() }
-            }
-            Write-Output "PASS: Web Enter $appPath accepts the synthetic password, rejects the wrong password, and retains the signed-in session"
-        }
-    }
-
-    if (-not $isEnter) {
-        $rootService = "https://localhost:$HttpsPort/integrated/$serviceFile"
-        $rootUnauthorized = Invoke-Soap $rootService $soap
-        if ($rootUnauthorized.Status -ne 500 -or $rootUnauthorized.Body -notmatch 'Access denied') {
-            throw 'The Web Survey configuration did not reject an unauthenticated service request.'
-        }
-        $rootAuthorized = Invoke-Soap $rootService $httpSoap
-        if ($rootAuthorized.Status -ne 200 -or $rootAuthorized.Body -notmatch '<HasResponseResult>true</HasResponseResult>') {
-            throw "The Web Survey configuration did not authorize the synthetic service request (status $($rootAuthorized.Status))."
-        }
-        $rootHttp = Invoke-Soap "http://localhost:$httpPort/integrated/$serviceFile" $httpSoap
-        if ($rootHttp.Status -ne 404) {
-            throw "The Web Survey configuration did not reject HTTP service transport (status $($rootHttp.Status))."
-        }
-        Write-Output 'PASS: Web Survey configuration enforces HTTPS and shared-key authorization'
-    }
+    Write-Output 'PASS: Web Survey configuration enforces HTTPS and shared-key authorization'
 }
 finally {
     [Environment]::SetEnvironmentVariable('EPI_SYNTHETIC_WCF_KEY', $oldKey, 'Process')

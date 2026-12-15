@@ -25,13 +25,29 @@ mobile respondent-layout smokes, Survey Manager form/widget smoke, keyboard
 focus and dialog-dismissal checks, and C3/D3 rendering smoke. It then runs
 synthetic WCF/MVC validation for external and integrated service modes using
 an isolated LocalDB database and temporary HTTPS certificate. Hosted browser
-probes cover survey response entry and manager report/export behavior. The
-hosted probe also exercises the response API against LocalDB: the
+probes cover survey response entry and manager report/export behavior.
+
+The hosted probe provisions the stack (database, IIS Express sites, certificate,
+configuration) and then runs the
+[Epi.Web.IntegrationTests](../Epi.Web.IntegrationTests) NUnit project against it
+through `eng\Invoke-WebSurveyIntegrationTests.ps1`. The project reads the live
+endpoints and databases from `EPI_HOSTED_*` environment variables; without them
+its tests report Inconclusive, so it cannot run (or silently pass) outside the
+hosted probe. Its 187 exact test identities are pinned in
+[WebSurveyIntegrationBaseline.json](../eng/WebSurveyIntegrationBaseline.json),
+and the same missing/duplicate/failed/skipped gate as the unit tests applies.
+The probe script itself stays an orchestrator: it supports Web Survey only (Web
+Enter has its own script) and dot-sources its stages from `eng\hosted\`:
+`Initialize-HostedFixtures.ps1` seeds the synthetic related forms, source table
+and report, `HostedHttp.ps1` holds the request helpers,
+`Invoke-HostedMvcStages.ps1` runs the MVC, view, home and survey-entry checks,
+and `Invoke-HostedBrowserStages.ps1` runs the Node/Playwright probes.
+The response API checks run against LocalDB: the
 shipped-default `/mvc` site (`SurveyAPIIntegration=false`) must return 404
 without writing, and `/integrated` (enabled) must reject missing, malformed and
-unknown `SurveyId` headers and persist POST, PUT and soft-DELETE requests. It
-also sends an authenticated safe request to each hosted ManagerService V1-V4
-endpoint and checks that missing and incorrect shared keys are rejected.
+unknown `SurveyId` headers and persist POST, PUT and soft-DELETE requests. The
+tests also send an authenticated safe request to each hosted ManagerService V1-V4
+endpoint and check that missing and incorrect shared keys are rejected.
 Representative DataService coverage reads the seeded soft-deleted response
 through `GetSurveyAnswer` and checks its legacy login notice. Manager reads
 also verify `GetSurveyInfo` and `GetSurveyAnswer` on V1-V4, V1
@@ -48,15 +64,16 @@ survey or response rows. Related republishing rejects an unnamed child,
 missing/duplicate view, nonpositive view ID or missing field type unchanged.
 For V1-V4, injected child, source-table and parent-link write failures roll back
 survey, response, source and datasource rows for both ordinary and SQL-project
-publishing and republishing. SQL-project child datasource insert and update
-failures are also checked. Disabled enlistment in either connection is
+publishing and republishing. Child source-read failures during ordinary and
+SQL-project republishing, and SQL-project child datasource insert and update
+failures, are also checked. Disabled enlistment in either connection is
 rejected unchanged. SQL-project checks verify one datasource per new survey,
 updated connection metadata, and updating legacy duplicate datasource rows.
 Source tables are tested both with and without the `AllowUpdate` column.
 These synthetic checks do not establish every database failure mode,
 distributed-transaction configuration or deployment. An independent query checks the single-view returned ID,
 persisted survey fields, organization and template, and verifies that the
-rejected request inserted nothing. The probe then seeds a synthetic response,
+rejected request inserted nothing. The tests then seed a synthetic response,
 republishes the survey through V1-V4, and checks that its ID and response data
 survive while each version changes the survey metadata and template. An unknown
 key is rejected on V1. On V1-V4, the disabled owning organization's key and
@@ -79,8 +96,9 @@ The unit gate checks the exact parameterized test identities in
 for the response API and confirms the API route is mapped only when
 `SurveyAPIIntegration` is true. Contract tests also pin the expected operation
 surface and legacy fault contract for ManagerService V1 through V4; these are
-contract-shape checks, not live calls to every operation. The hosted probe
-also executes the representative version-specific reads listed above.
+contract-shape checks, not live calls to every operation. The hosted
+integration tests
+also execute the representative version-specific reads listed above.
 Missing, replaced, duplicate, failed and skipped results fail
 the gate, even when a TRX summary claims success. Aborted runs and nonzero
 runner exits also fail. Its
@@ -156,6 +174,10 @@ browser dependencies, and a valid binding already available on port 44302:
     -DesktopBrowserEngines @('edge','firefox','webkit')
 ```
 
+To iterate on `Epi.Web.IntegrationTests` alone, add `-IntegrationTestsOnly`. It
+provisions the same stack, runs only the NUnit project and checks it against the
+integration baseline, then tears the stack down (about three minutes, no
+browsers).
 The Workspace build guide documents the separate Survey API validation lane.
 
 ## Distributed transaction deployment validation
@@ -210,3 +232,14 @@ ConvertTo-Json -InputObject $identities |
 
 Review the resulting diff, update the expected total when necessary, run
 `eng\tests\Test-WebSurveyTestResults.ps1`, and rerun the unit baseline.
+
+## Updating the integration identity baseline
+
+The hosted integration tests use the same gate with
+`eng\WebSurveyIntegrationBaseline.json`. After reviewing intentional additions,
+removals or parameter changes, run
+`eng\Invoke-WebHostedWcfProbe.ps1 -Product WebSurvey -HttpsPort <port> -SurveyApiDirectory <path> -IntegrationTestsOnly`;
+the run fails on the identity mismatch but leaves a TRX under
+`artifacts\tests\WebSurveyIntegration`. Extract the identities from that TRX with
+the snippet above, writing to `eng\WebSurveyIntegrationBaseline.json`, review the
+diff, and rerun the hosted probe.
