@@ -89,7 +89,16 @@ namespace Epi.Web.BLL
             var options = new TransactionOptions { IsolationLevel = IsolationLevel.ReadCommitted };
             using (var transaction = new TransactionScope(TransactionScopeOption.Required, options))
             {
-                var result = publish();
+                SurveyRequestResultBO result;
+                try
+                {
+                    result = publish();
+                }
+                finally
+                {
+                    System.Diagnostics.Trace.WriteLine("Related publication distributed transaction: " +
+                        (Transaction.Current.TransactionInformation.DistributedIdentifier != Guid.Empty));
+                }
                 if (result.IsPulished)
                 {
                     transaction.Complete();

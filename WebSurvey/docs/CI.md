@@ -46,9 +46,10 @@ publishing rejects an unknown organization, missing root/child name, missing
 or duplicate view, nonpositive view ID, missing root view, or missing field type without changing
 survey or response rows. Related republishing rejects an unnamed child,
 missing/duplicate view, nonpositive view ID or missing field type unchanged.
-For V1-V4, injected child and source-table write failures roll back survey,
-response, source and datasource rows for both ordinary and SQL-project
-publishing and republishing. Disabled enlistment in either connection is
+For V1-V4, injected child, source-table and parent-link write failures roll back
+survey, response, source and datasource rows for both ordinary and SQL-project
+publishing and republishing. SQL-project child datasource insert and update
+failures are also checked. Disabled enlistment in either connection is
 rejected unchanged. SQL-project checks verify one datasource per new survey,
 updated connection metadata, and updating legacy duplicate datasource rows.
 Source tables are tested both with and without the `AllowUpdate` column.
@@ -156,6 +157,42 @@ browser dependencies, and a valid binding already available on port 44302:
 ```
 
 The Workspace build guide documents the separate Survey API validation lane.
+
+## Distributed transaction deployment validation
+
+For a same-server SQL Server check, run the following with a Linux-container
+Docker engine, Release artifacts, the schema DACPAC and an existing HTTPS
+binding. The wrapper creates a SQL Server 2022 container with a random password
+and loopback-only random port, runs the hosted probe against a disposable
+database, and removes the container. The SQL Server image is downloaded if
+needed. Publication traces record whether the ambient transaction was promoted;
+the probe fails if no observation is available or promotion is observed.
+
+```powershell
+.\eng\Invoke-SqlServerContainerHostedProbe.ps1 -HttpsPort 44302 `
+    -SurveyApiDirectory C:\path\to\SurveyAPI
+```
+
+The LocalDB and same-server container probes do not establish promotion or
+MSDTC behavior across deployment hosts. On 2026-12-15, the container probe
+observed 139 related-publication transactions without promotion using the
+`4426e53db35961ac79fdae23b7c94a44ea043951` schema pin and SQL Server 2022
+image digest `sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff`;
+MSDTC was stopped. This is evidence for that configuration, not every
+deployment. Before release, use an isolated IIS/WCF and SQL Server deployment
+with synthetic data and the intended connection strings, service identities,
+MSDTC configuration and network topology. Do not change shared or production
+services for this check.
+
+Confirm that the actual related-publication transaction is promoted, using SQL
+Server transaction diagnostics and MSDTC monitoring while the request is in
+progress; a successful request alone does not establish promotion. Capture
+before-and-after survey, response, source and datasource snapshots. Verify
+successful publish and republish, then inject failures after earlier writes
+and confirm the complete snapshots are unchanged. Repeat across the intended
+host boundaries and record the deployment configuration and results without
+recording credentials. Treat unavailable promotion, MSDTC, or required
+diagnostic permissions as blocked validation, not a pass.
 
 ## Updating the unit identity baseline
 

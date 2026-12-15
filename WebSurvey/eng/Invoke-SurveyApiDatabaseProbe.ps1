@@ -21,12 +21,21 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 foreach ($path in @($dacpac, $sqlPackage, $compiler, (Join-Path $bin 'Epi.Web.SurveyAPI.dll'), (Join-Path $bin 'System.Web.Http.dll'))) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Required input not found: $path. Build SurveyApi and Database in Release first." }
 }
-if (-not (Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue)) { throw 'SQL Server LocalDB is required.' }
+$containerConnection = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_SQL_CONNECTION', 'Process')
+if ($containerConnection) {
+    $connectionBuilder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder $containerConnection
+    if ($connectionBuilder['Data Source'] -notmatch '^(127\.0\.0\.1|localhost),[0-9]+$' -or
+        $connectionBuilder['Initial Catalog'] -ne 'master' -or $connectionBuilder['Integrated Security'] -or
+        $connectionBuilder['User ID'] -ne 'sa' -or [string]::IsNullOrWhiteSpace($connectionBuilder['Password'])) {
+        throw 'The synthetic SQL connection must use SQL authentication to a loopback SQL Server master database.'
+    }
+}
+elseif (-not (Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue)) { throw 'SQL Server LocalDB is required.' }
 
 $id = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $instance = "EpiSurveyApiTest_$id"
 $database = "EpiSurveyApiSynthetic_$id"
-$server = "(localdb)\$instance"
+$server = if ($containerConnection) { $connectionBuilder['Data Source'] } else { "(localdb)\$instance" }
 $work = Join-Path $workspace "artifacts\tests\SurveyApiDatabase\$id"
 $created = $false
 $started = $false
@@ -45,7 +54,12 @@ try {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $bin 'Epi.Web.SurveyAPI.dll'))
     $keys = [Epi.Web.SurveyAPI.Web.Common.Security.KeyMaterial]::Generate()
     $crypto = [Epi.Web.SurveyAPI.Web.Common.Security.Cryptography]
-    $ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True"
+    if ($containerConnection) {
+        $connectionBuilder['Initial Catalog'] = $database
+        $ado = $connectionBuilder.get_ConnectionString()
+    } else {
+        $ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True"
+    }
     $entity = 'metadata=res://*/EF.Epi.Web.Model.csdl|res://*/EF.Epi.Web.Model.ssdl|res://*/EF.Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $ado + '"'
     $apiKeyBytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -103,23 +117,34 @@ try {
         if ($exitCode -ne 0) { throw "Survey API database probe failed. See $log" }
     }
 
-    $existing = @(& SqlLocalDB.exe info)
-    if ($existing -contains $instance) { throw "Refusing to reuse existing LocalDB instance $instance." }
-    & SqlLocalDB.exe create $instance
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated LocalDB instance.' }
-    $created = $true
-    & SqlLocalDB.exe start $instance
-    if ($LASTEXITCODE -ne 0) { throw 'Could not start the isolated LocalDB instance.' }
-    $started = $true
+    if ($containerConnection) {
+        Invoke-Sql $containerConnection "IF DB_ID('$database') IS NOT NULL THROW 51000, 'Synthetic database already exists', 1; CREATE DATABASE [$database];"
+        $created = $true
+        $started = $true
+    } else {
+        $existing = @(& SqlLocalDB.exe info)
+        if ($existing -contains $instance) { throw "Refusing to reuse existing LocalDB instance $instance." }
+        & SqlLocalDB.exe create $instance
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated LocalDB instance.' }
+        $created = $true
+        & SqlLocalDB.exe start $instance
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start the isolated LocalDB instance.' }
+        $started = $true
+    }
     $publishLog = Join-Path $work 'publish.log'
     try {
         $ErrorActionPreference = 'Continue'
-        & $sqlPackage /Action:Publish "/SourceFile:$dacpac" "/TargetServerName:$server" "/TargetDatabaseName:$database" /TargetTrustServerCertificate:True /p:BlockOnPossibleDataLoss=True *> $publishLog
+        $targetArguments = @(if ($containerConnection) { "/TargetConnectionString:$ado" } else { "/TargetServerName:$server"; "/TargetDatabaseName:$database"; '/TargetTrustServerCertificate:True' })
+        & $sqlPackage /Action:Publish "/SourceFile:$dacpac" @targetArguments /p:BlockOnPossibleDataLoss=True *> $publishLog
         $publishExitCode = $LASTEXITCODE
     }
     finally { $ErrorActionPreference = 'Stop' }
     if ($publishExitCode -ne 0) {
-        Get-Content -LiteralPath $publishLog
+        $publishOutput = Get-Content -LiteralPath $publishLog
+        if ($containerConnection) {
+            $publishOutput = $publishOutput | ForEach-Object { $_.Replace($connectionBuilder['Password'], '[redacted]') }
+        }
+        $publishOutput
         throw "Synthetic schema deployment failed ($publishExitCode)."
     }
 
@@ -149,7 +174,13 @@ VALUES (@survey, 1, DATEADD(day, -1, GETDATE()), DATEADD(year, 1, GETDATE()), 'S
     $unavailableExe = Join-Path $work 'SurveyApiUnavailableProbe.exe'
     Copy-Item -LiteralPath $exe -Destination $unavailableExe
     $unavailableConfig = $config.Clone()
-    $unavailableAdo = "Data Source=$server;Initial Catalog=${database}_missing;Integrated Security=True;Connect Timeout=5"
+    if ($containerConnection) {
+        $connectionBuilder['Initial Catalog'] = "${database}_missing"
+        $connectionBuilder['Connect Timeout'] = 5
+        $unavailableAdo = $connectionBuilder.get_ConnectionString()
+    } else {
+        $unavailableAdo = "Data Source=$server;Initial Catalog=${database}_missing;Integrated Security=True;Connect Timeout=5"
+    }
     $unavailableEntity = 'metadata=res://*/EF.Epi.Web.Model.csdl|res://*/EF.Epi.Web.Model.ssdl|res://*/EF.Epi.Web.Model.msl;provider=System.Data.SqlClient;provider connection string="' + $unavailableAdo + '"'
     $unavailableConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='SurveyAPIEntities']").SetAttribute('connectionString', $crypto::Encrypt($unavailableEntity, $keys))
     $unavailableConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='EIWSADO']").SetAttribute('connectionString', $crypto::Encrypt($unavailableAdo, $keys))
@@ -164,23 +195,25 @@ finally {
         if ($created -and (-not $KeepDatabase -or -not $succeeded)) {
             try {
                 if ($started) {
-                    $master = "Data Source=$server;Initial Catalog=master;Integrated Security=True"
+                    $master = if ($containerConnection) { $containerConnection } else { "Data Source=$server;Initial Catalog=master;Integrated Security=True" }
                     Invoke-Sql $master "IF DB_ID('$database') IS NOT NULL DROP DATABASE [$database]"
                 }
             }
             finally {
                 try {
-                    if ($started) {
+                    if ($started -and -not $containerConnection) {
                         & SqlLocalDB.exe stop $instance
                         if ($LASTEXITCODE -ne 0) { throw "Could not stop test instance $instance." }
                     }
                 }
                 finally {
-                    & SqlLocalDB.exe delete $instance
-                    if ($LASTEXITCODE -ne 0) { throw "Could not delete test instance $instance." }
+                    if (-not $containerConnection) {
+                        & SqlLocalDB.exe delete $instance
+                        if ($LASTEXITCODE -ne 0) { throw "Could not delete test instance $instance." }
+                    }
                 }
             }
-            Write-Output "Removed test database and instance $instance."
+            Write-Output "Removed synthetic test database $database."
         }
     }
     finally {

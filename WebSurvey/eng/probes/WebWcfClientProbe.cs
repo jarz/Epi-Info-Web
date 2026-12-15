@@ -44,13 +44,15 @@ internal static class WebWcfClientProbe
                                     args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
                                     args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
                                     args[7] == "related-publish-invalid-view-id" || args[7] == "related-publish-db-failure" ||
-                                    args[7] == "related-publish-source-failure" ||
+                                    args[7] == "related-publish-source-failure" || args[7] == "related-publish-parent-failure" ||
+                                    args[7] == "related-publish-sql-parent-failure" ||
                                     args[7] == "related-publish-no-entity-enlist" || args[7] == "related-publish-no-ado-enlist")) &&
              !(args.Length == 11 && (args[8] == "related-republish" || args[8] == "related-republish-sql" ||
                                     args[8] == "related-republish-sql-db-failure" || args[8] == "related-republish-sql-source-failure" ||
                                     args[8] == "mixed-related-republish" ||
                                     args[8] == "related-republish-invalid-child" || args[8] == "related-republish-invalid-structure" ||
                                     args[8] == "related-republish-db-failure" || args[8] == "related-republish-source-failure" ||
+                                    args[8] == "related-republish-parent-failure" || args[8] == "related-republish-sql-parent-failure" ||
                                     args[8] == "related-republish-no-entity-enlist" || args[8] == "related-republish-no-ado-enlist"))) ||
             !int.TryParse(args[3], out port))
         {
@@ -93,7 +95,8 @@ internal static class WebWcfClientProbe
                                           args[7] == "related-publish-missing-view" || args[7] == "related-publish-duplicate-view" ||
                                           args[7] == "related-publish-missing-root" || args[7] == "related-publish-missing-field-type" ||
                                           args[7] == "related-publish-invalid-view-id" || args[7] == "related-publish-db-failure" ||
-                                          args[7] == "related-publish-source-failure" ||
+                                          args[7] == "related-publish-source-failure" || args[7] == "related-publish-parent-failure" ||
+                                          args[7] == "related-publish-sql-parent-failure" ||
                                           args[7] == "related-publish-no-entity-enlist" || args[7] == "related-publish-no-ado-enlist"))
                 {
                     switch (args[9])
@@ -321,8 +324,14 @@ internal static class WebWcfClientProbe
         }
         if (mode.EndsWith("-source-failure", StringComparison.Ordinal))
         {
-            VerifySourceFailure(() => InvokeManager<TContract, PublishResponse>(
-                binding, endpoint, sharedKey, service => service.PublishSurvey(request)));
+            VerifyInjectedFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.PublishSurvey(request)), "Synthetic source write failure");
+            return;
+        }
+        if (mode.EndsWith("-parent-failure", StringComparison.Ordinal))
+        {
+            VerifyInjectedFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.PublishSurvey(request)), "An error occurred while updating the entries.");
             return;
         }
         var result = InvokeManager<TContract, PublishResponse>(
@@ -434,7 +443,9 @@ internal static class WebWcfClientProbe
         if (mode.StartsWith("related-republish-sql", StringComparison.Ordinal))
         {
             request.SurveyInfo.IsSqlProject = true;
-            request.SurveyInfo.DBConnectionString = "Data Source=synthetic.invalid;Initial Catalog=SyntheticRepublished;Integrated Security=True";
+            request.SurveyInfo.DBConnectionString = mode.EndsWith("-db-failure", StringComparison.Ordinal)
+                ? "Data Source=synthetic.invalid;Initial Catalog=SyntheticFailedRepublish;Integrated Security=True"
+                : "Data Source=synthetic.invalid;Initial Catalog=SyntheticRepublished;Integrated Security=True";
         }
         if (mode.EndsWith("-no-entity-enlist") || mode.EndsWith("-no-ado-enlist"))
         {
@@ -444,8 +455,14 @@ internal static class WebWcfClientProbe
         }
         if (mode.EndsWith("-source-failure", StringComparison.Ordinal))
         {
-            VerifySourceFailure(() => InvokeManager<TContract, PublishResponse>(
-                binding, endpoint, sharedKey, service => service.RePublishSurvey(request)));
+            VerifyInjectedFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.RePublishSurvey(request)), "Synthetic source write failure");
+            return;
+        }
+        if (mode.EndsWith("-parent-failure", StringComparison.Ordinal))
+        {
+            VerifyInjectedFailure(() => InvokeManager<TContract, PublishResponse>(
+                binding, endpoint, sharedKey, service => service.RePublishSurvey(request)), "An error occurred while updating the entries.");
             return;
         }
         var result = InvokeManager<TContract, PublishResponse>(
@@ -481,7 +498,7 @@ internal static class WebWcfClientProbe
         Console.WriteLine("PASS: hosted ManagerService " + version + " " + mode);
     }
 
-    private static void VerifySourceFailure(Action publish)
+    private static void VerifyInjectedFailure(Action publish, string expectedMessage)
     {
         try
         {
@@ -490,14 +507,14 @@ internal static class WebWcfClientProbe
         catch (FaultException<Epi.Web.Common.Exception.CustomFaultException> ex)
         {
             if (ex.Detail != null && ex.Detail.CustomMessage != null &&
-                ex.Detail.CustomMessage.Contains("Synthetic source write failure"))
+                ex.Detail.CustomMessage.Contains(expectedMessage))
             {
-                Console.WriteLine("PASS: hosted ManagerService reports the injected source write failure");
+                Console.WriteLine("PASS: hosted ManagerService reports " + expectedMessage);
                 return;
             }
             throw;
         }
-        throw new InvalidOperationException("The injected source write failure was not reported.");
+        throw new InvalidOperationException("The injected failure was not reported: " + expectedMessage);
     }
 
     private static void VerifyLegacySourceUpdate(string key, string surveyId)

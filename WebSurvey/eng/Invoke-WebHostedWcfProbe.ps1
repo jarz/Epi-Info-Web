@@ -69,7 +69,8 @@ if ($Product -eq 'WebSurvey') {
         throw 'Node.js 20 or later is required for the Web Survey browser probes.'
     }
 }
-if (-not $localDb) { throw 'SQL Server LocalDB is required.' }
+$containerConnection = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_SQL_CONNECTION', 'Process')
+if (-not $localDb -and -not $containerConnection) { throw 'SQL Server LocalDB is required.' }
 $vs = & $vswhere -latest -products '*' -property installationPath
 if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Visual Studio Build Tools were not found.' }
 $compiler = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
@@ -105,25 +106,38 @@ $process = $null
 $instance = $null
 $database = $null
 $fixtureDirectory = $null
+$promotionTrace = $null
 $previousCallback = [Net.ServicePointManager]::ServerCertificateValidationCallback
 $oldKey = [Environment]::GetEnvironmentVariable('EPI_SYNTHETIC_WCF_KEY', 'Process')
 $oldBrowserEngine = [Environment]::GetEnvironmentVariable('BROWSER_ENGINE', 'Process')
 
 try {
-    $output = @(& $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe `
-        -SurveyApiDirectory $SurveyApiDirectory -KeepDatabase 2>&1)
+    $output = @(& {
+        $ErrorActionPreference = 'Continue'
+        & $windowsPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $databaseProbe `
+            -SurveyApiDirectory $SurveyApiDirectory -KeepDatabase 2>&1 | ForEach-Object { "$_" }
+    })
     if ($LASTEXITCODE -ne 0) {
         $output | ForEach-Object { Write-Output $_ }
         throw "Synthetic database probe failed ($LASTEXITCODE)."
     }
-    $databaseMatch = [regex]::Match(($output -join "`n"),
-        '(?m)^Synthetic database retained: (EpiSurveyApiSynthetic_([0-9a-fA-F]{12})) on \((localdb)\)\\(EpiSurveyApiTest_\2)\s*$')
+    $databasePattern = if ($containerConnection) {
+        '(?m)^Synthetic database retained: (EpiSurveyApiSynthetic_([0-9a-fA-F]{12})) on (?:127\.0\.0\.1|localhost),[0-9]+\s*$'
+    } else {
+        '(?m)^Synthetic database retained: (EpiSurveyApiSynthetic_([0-9a-fA-F]{12})) on \(localdb\)\\(EpiSurveyApiTest_\2)\s*$'
+    }
+    $databaseMatch = [regex]::Match(($output -join "`n"), $databasePattern)
     $pathMatch = [regex]::Match(($output -join "`n"),
         '(?m)^Synthetic probe configuration and deployment log: (.+?)\s*$')
     if (-not $databaseMatch.Success) { throw 'Database probe did not report the expected isolated database.' }
     $database = $databaseMatch.Groups[1].Value
-    $instance = $databaseMatch.Groups[4].Value
-    $server = "(localdb)\$instance"
+    if ($containerConnection) {
+        $connectionBuilder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder $containerConnection
+        $server = $connectionBuilder['Data Source']
+    } else {
+        $instance = $databaseMatch.Groups[3].Value
+        $server = "(localdb)\$instance"
+    }
     if (-not $pathMatch.Success) { throw 'Database probe did not report the expected fixture directory.' }
     $expectedDirectory = Join-Path $workspace "artifacts\tests\SurveyApiDatabase\$($databaseMatch.Groups[2].Value)"
     if (-not [string]::Equals([IO.Path]::GetFullPath($pathMatch.Groups[1].Value),
@@ -131,7 +145,12 @@ try {
         throw 'Database probe returned an unexpected fixture path.'
     }
     $fixtureDirectory = $expectedDirectory
-    $ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True;Connect Timeout=10"
+    if ($containerConnection) {
+        $connectionBuilder['Initial Catalog'] = $database
+        $ado = $connectionBuilder.get_ConnectionString()
+    } else {
+        $ado = "Data Source=$server;Initial Catalog=$database;Integrated Security=True;Connect Timeout=10"
+    }
     $connection = New-Object System.Data.SqlClient.SqlConnection $ado
     try {
         $connection.Open()
@@ -558,10 +577,28 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
     $endpoint.SetAttribute('contract', "DataServiceClient.$serviceContract")
     $endpoint.SetAttribute('name', 'SyntheticDataService')
     [void]$clientElement.AppendChild($endpoint)
+    if ($containerConnection -and -not $isEnter) {
+        $promotionTrace = Join-Path $work 'publication-transactions.log'
+        $diagnostics = $mvcDocument.CreateElement('system.diagnostics')
+        $trace = $mvcDocument.CreateElement('trace')
+        $trace.SetAttribute('autoflush', 'true')
+        $listeners = $mvcDocument.CreateElement('listeners')
+        $traceListener = $mvcDocument.CreateElement('add')
+        $traceListener.SetAttribute('name', 'SyntheticPublicationTrace')
+        $traceListener.SetAttribute('type', 'System.Diagnostics.TextWriterTraceListener')
+        $traceListener.SetAttribute('initializeData', $promotionTrace)
+        [void]$listeners.AppendChild($traceListener)
+        [void]$trace.AppendChild($listeners)
+        [void]$diagnostics.AppendChild($trace)
+        [void]$mvcDocument.DocumentElement.AppendChild($diagnostics)
+    }
     $mvcDocument.Save((Join-Path $mvcSite 'Web.config'))
     Copy-Item -LiteralPath $mvcSite -Destination $integratedSite -Recurse
     $integratedConfig = New-Object System.Xml.XmlDocument
     $integratedConfig.Load((Join-Path $integratedSite 'Web.config'))
+    if ($containerConnection -and -not $isEnter) {
+        [void]$integratedConfig.DocumentElement.RemoveChild($integratedConfig.SelectSingleNode('/configuration/system.diagnostics'))
+    }
     $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='INTEGRATED_SERVICE_MODE']").SetAttribute('value', 'true')
     if (-not $isEnter) {
         $integratedConfig.SelectSingleNode("/configuration/appSettings/add[@key='CUSTOM_THEME']").SetAttribute('value', 'BLUE')
@@ -583,6 +620,9 @@ SELECT @user, OrganizationId, @role, 1 FROM dbo.SurveyMetaData WHERE SurveyId = 
             Copy-Item -LiteralPath $mvcSite -Destination $variantSite -Recurse
             $variantConfig = New-Object System.Xml.XmlDocument
             $variantConfig.Load((Join-Path $variantSite 'Web.config'))
+            if ($containerConnection) {
+                [void]$variantConfig.DocumentElement.RemoveChild($variantConfig.SelectSingleNode('/configuration/system.diagnostics'))
+            }
             $variantConnection = $variantConfig.SelectSingleNode("/configuration/connectionStrings/add[@name='$($variant.Setting)']")
             $variantConnection.SetAttribute('connectionString', $crypto::Encrypt($variant.Value, $keys))
             $removeConnection = $variantConfig.CreateElement('remove')
@@ -1593,6 +1633,23 @@ WHERE child.SurveyId = @childId AND parent.SurveyId = @parentId
         [void]$combinedTemplate.DocumentElement.AppendChild($publicationSource)
         $relatedRepublishTemplate = Join-Path $work 'related-republish.xml'
         $combinedTemplate.Save($relatedRepublishTemplate)
+        $expandedTemplate = $combinedTemplate.Clone()
+        $expandedPage = $expandedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page')
+        $newRelate = $expandedPage.SelectSingleNode('Field[@Name="ChildRecords"]').CloneNode($true)
+        $newRelate.SetAttribute('Name', 'NewChildRecords')
+        $newRelate.SetAttribute('RelatedViewId', '3')
+        $newRelate.SetAttribute('FieldId', '8')
+        $newRelate.SetAttribute('TabIndex', '4')
+        $newRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+        [void]$expandedPage.AppendChild($newRelate)
+        $newChildView = $expandedTemplate.ImportNode($childView, $true)
+        $newChildView.SetAttribute('Name', 'SyntheticNewChild')
+        $newChildView.SetAttribute('ViewId', '3')
+        $newChildView.SelectSingleNode('Page').SetAttribute('ViewId', '3')
+        $newChildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
+        [void]$expandedTemplate.SelectSingleNode('/Template/Project').AppendChild($newChildView)
+        $expandedTemplatePath = Join-Path $work 'related-republish-new-child.xml'
+        $expandedTemplate.Save($expandedTemplatePath)
         $invalidChildTemplate = $combinedTemplate.Clone()
         $invalidChildTemplate.SelectSingleNode('/Template/Project/View[@ViewId="2"]').SetAttribute('Name', '')
         $invalidChildTemplatePath = Join-Path $work 'related-publish-missing-child-name.xml'
@@ -1876,6 +1933,75 @@ END;
                 $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectRelatedChild;'
                 [void]$failureTrigger.ExecuteNonQuery()
             }
+            $assertPublicationUnchanged = {
+                param($before, $description)
+                $after = & $readPublicationSnapshot
+                foreach ($property in @('Surveys', 'Responses', 'Sources', 'Datasources')) {
+                    if (-not [string]::Equals($before.$property, $after.$property, [StringComparison]::Ordinal)) {
+                        throw "$description changed $property after the injected failure."
+                    }
+                }
+            }
+            $failureTrigger.CommandText = @'
+CREATE TRIGGER dbo.ProbeRejectChildDatasource ON dbo.EIDatasource
+AFTER INSERT, UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted d JOIN dbo.SurveyMetaData s ON s.SurveyId = d.SurveyId WHERE s.ViewId = 2)
+        THROW 51002, 'Synthetic child datasource failure', 1;
+END;
+'@
+            [void]$failureTrigger.ExecuteNonQuery()
+            try {
+                foreach ($version in @('1', '2', '3', '4')) {
+                    $beforeFailure = & $readPublicationSnapshot
+                    & $client @clientArguments 'related-publish-sql-db-failure' $relatedRepublishTemplate $version
+                    if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report the datasource insert failure." }
+                    & $assertPublicationUnchanged $beforeFailure "ManagerService V$version SQL publish"
+                    & $client @clientArguments $sqlRootIds[$version].ToString('D') 'related-republish-sql-db-failure' $relatedRepublishTemplate $version
+                    if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report the datasource update failure." }
+                    & $assertPublicationUnchanged $beforeFailure "ManagerService V$version SQL republish"
+                    Write-Output "PASS: ManagerService V$version rolls back a failed child datasource insert and update"
+                }
+            }
+            finally {
+                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectChildDatasource;'
+                [void]$failureTrigger.ExecuteNonQuery()
+            }
+            $failureTrigger.CommandText = @'
+CREATE TRIGGER dbo.ProbeRejectParentLink ON dbo.SurveyMetaData
+AFTER UPDATE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF UPDATE(ParentId) AND EXISTS (SELECT 1 FROM inserted WHERE ViewId = 3 AND SurveyName = 'SyntheticNewChild')
+        THROW 51003, 'Synthetic parent link failure', 1;
+END;
+'@
+            [void]$failureTrigger.ExecuteNonQuery()
+            try {
+                foreach ($version in @('1', '2', '3', '4')) {
+                    $beforeFailure = & $readPublicationSnapshot
+                    foreach ($case in @(
+                        @{ Mode = 'related-publish-parent-failure' },
+                        @{ Mode = 'related-republish-parent-failure'; Root = $relatedRootId },
+                        @{ Mode = 'related-publish-sql-parent-failure' },
+                        @{ Mode = 'related-republish-sql-parent-failure'; Root = $sqlRootIds[$version] }
+                    )) {
+                        if ($case.ContainsKey('Root')) {
+                            & $client @clientArguments $case.Root.ToString('D') $case.Mode $expandedTemplatePath $version
+                        } else {
+                            & $client @clientArguments $case.Mode $expandedTemplatePath $version
+                        }
+                        if ($LASTEXITCODE -ne 0) { throw "ManagerService V$version did not report $($case.Mode)." }
+                        & $assertPublicationUnchanged $beforeFailure "ManagerService V$version $($case.Mode)"
+                    }
+                    Write-Output "PASS: ManagerService V$version rolls back failed parent linking"
+                }
+            }
+            finally {
+                $failureTrigger.CommandText = 'DROP TRIGGER dbo.ProbeRejectParentLink;'
+                [void]$failureTrigger.ExecuteNonQuery()
+            }
             $sourceSetup = $connection.CreateCommand()
             $sourceSetup.CommandText = 'ALTER TABLE dbo.SourceTables ADD AllowUpdate bit NULL;'
             [void]$sourceSetup.ExecuteNonQuery()
@@ -2068,23 +2194,6 @@ WHERE parent.SurveyId = @parentId AND child.SurveyId = @childId
                 if ([int]$command.ExecuteScalar() -ne 1) { throw "ManagerService V$version related republish did not preserve the survey hierarchy." }
             }
 
-            $expandedTemplate = $combinedTemplate.Clone()
-            $expandedPage = $expandedTemplate.SelectSingleNode('/Template/Project/View[@ViewId="1"]/Page')
-            $newRelate = $expandedPage.SelectSingleNode('Field[@Name="ChildRecords"]').CloneNode($true)
-            $newRelate.SetAttribute('Name', 'NewChildRecords')
-            $newRelate.SetAttribute('RelatedViewId', '3')
-            $newRelate.SetAttribute('FieldId', '8')
-            $newRelate.SetAttribute('TabIndex', '4')
-            $newRelate.SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$expandedPage.AppendChild($newRelate)
-            $newChildView = $expandedTemplate.ImportNode($childView, $true)
-            $newChildView.SetAttribute('Name', 'SyntheticNewChild')
-            $newChildView.SetAttribute('ViewId', '3')
-            $newChildView.SelectSingleNode('Page').SetAttribute('ViewId', '3')
-            $newChildView.SelectSingleNode('Page/Field').SetAttribute('UniqueId', [guid]::NewGuid().ToString())
-            [void]$expandedTemplate.SelectSingleNode('/Template/Project').AppendChild($newChildView)
-            $expandedTemplatePath = Join-Path $work 'related-republish-new-child.xml'
-            $expandedTemplate.Save($expandedTemplatePath)
 
             $command = $snapshotCommand
             $beforeExpansion = & $readRelatedSnapshot
@@ -2235,6 +2344,15 @@ SELECT @@ROWCOUNT;
         }
         finally { $connection.Dispose() }
         Write-Output 'PASS: ManagerService V1-V4 reject mixed-organization hierarchies unchanged and republish same-organization hierarchies'
+        if ($containerConnection) {
+            if (-not (Test-Path -LiteralPath $promotionTrace)) { throw 'Publication transaction trace was not written.' }
+            $promotionLines = @(Get-Content -LiteralPath $promotionTrace | Where-Object { $_ -match '^Related publication distributed transaction: (True|False)$' })
+            if ($promotionLines.Count -eq 0) { throw 'No related publication transaction was observed.' }
+            if ($promotionLines -contains 'Related publication distributed transaction: True') {
+                throw 'A related publication transaction was promoted; validate MSDTC in an isolated deployment.'
+            }
+            Write-Output "PASS: $($promotionLines.Count) related publication transactions observed without promotion"
+        }
     }
 
     if ($isEnter) {
@@ -2342,13 +2460,18 @@ finally {
             Stop-Process -Id $process.Id
             $process.WaitForExit()
         }
+        if ($promotionTrace -and (Test-Path -LiteralPath $promotionTrace)) {
+            $observed = @(Get-Content -LiteralPath $promotionTrace | Where-Object { $_ -match '^Related publication distributed transaction: (True|False)$' })
+            Write-Output "Publication transaction observations: $($observed.Count); promoted: $(($observed | Where-Object { $_ -eq 'Related publication distributed transaction: True' }).Count)."
+        }
     }
     finally {
         [System.Data.SqlClient.SqlConnection]::ClearAllPools()
         try {
-            if ($instance) {
+            if ($instance -or ($containerConnection -and $database)) {
                 try {
-                    $master = New-Object System.Data.SqlClient.SqlConnection "Data Source=$server;Initial Catalog=master;Integrated Security=True;Connect Timeout=10"
+                    $masterAdo = if ($containerConnection) { $containerConnection } else { "Data Source=$server;Initial Catalog=master;Integrated Security=True;Connect Timeout=10" }
+                    $master = New-Object System.Data.SqlClient.SqlConnection $masterAdo
                     try {
                         $master.Open()
                         $command = $master.CreateCommand()
@@ -2359,13 +2482,15 @@ finally {
                     finally { $master.Dispose() }
                 }
                 finally {
-                    try {
-                        & $localDb.Source stop $instance
-                        if ($LASTEXITCODE -ne 0) { throw "Could not stop the isolated LocalDB instance $instance." }
-                    }
-                    finally {
-                        & $localDb.Source delete $instance
-                        if ($LASTEXITCODE -ne 0) { throw "Could not delete the isolated LocalDB instance $instance." }
+                    if ($instance) {
+                        try {
+                            & $localDb.Source stop $instance
+                            if ($LASTEXITCODE -ne 0) { throw "Could not stop the isolated LocalDB instance $instance." }
+                        }
+                        finally {
+                            & $localDb.Source delete $instance
+                            if ($LASTEXITCODE -ne 0) { throw "Could not delete the isolated LocalDB instance $instance." }
+                        }
                     }
                 }
             }
