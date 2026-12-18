@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { afterEach, test } = require('node:test');
+const { PNG } = require('pngjs');
 
 const comparator = path.join(__dirname, 'compare-differential.js');
 const temporaryDirectories = [];
@@ -73,6 +74,41 @@ test('differences remain failures when the test passed in both runs', () => {
     assert.equal(report.unexpected[0].checkpoint, 'message');
 });
 
+test('only the known Firefox page-three screenshot noise is allowed', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'exhaustive-diff-'));
+    temporaryDirectories.push(root);
+    const baseline = path.join(root, 'baseline');
+    const current = path.join(root, 'current');
+    const reportPath = path.join(root, 'differential-report.json');
+    const project = 'firefox-mvc';
+    const recording = `${project}/suite-test-tag.json`;
+    for (const directory of [baseline, current]) {
+        writeRunReport(directory, 'passed', project);
+        writeJson(path.join(directory, 'recordings', recording), { checkpoints: {} });
+    }
+
+    const checkpoint = 'survey-page-3-filled.png';
+    writeScreenshot(baseline, project, checkpoint, recording, 0);
+    writeScreenshot(current, project, checkpoint, recording, 146);
+    const allowed = runComparator(baseline, current, reportPath);
+    assert.equal(allowed.status, 0, allowed.stderr);
+    const allowedReport = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+    assert.equal(allowedReport.stats.screenshotsCompared, 1);
+    assert.equal(allowedReport.allowlist.suppressed, 1);
+
+    const otherCheckpoint = 'survey-page-1-empty.png';
+    writeScreenshot(current, project, checkpoint, recording, 147);
+    writeScreenshot(baseline, project, otherCheckpoint, recording, 0);
+    writeScreenshot(current, project, otherCheckpoint, recording, 146);
+    const rejected = runComparator(baseline, current, reportPath);
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(reportPath, 'utf8')).unexpected.map(({ type, path, diffPixels }) =>
+        [type, path, diffPixels]), [
+        ['screenshot-diff', `${project}/${otherCheckpoint}`, 146],
+        ['screenshot-diff', `${project}/${checkpoint}`, 147]
+    ]);
+});
+
 test('flaky test evidence is not treated as a stable baseline', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'exhaustive-diff-'));
     temporaryDirectories.push(root);
@@ -114,7 +150,7 @@ test('passing tests without recordings are reported', () => {
         item.type === 'recording-file-missing' && item.message === 'Missing in baseline and current'));
 });
 
-function writeRunReport(directory, status) {
+function writeRunReport(directory, status, projectName = 'edge-mvc') {
     const statuses = Array.isArray(status) ? status : [status];
     writeJson(path.join(directory, 'report.json'), {
         suites: [{
@@ -126,7 +162,7 @@ function writeRunReport(directory, status) {
                 specs: [{
                     title: 'test @tag',
                     tests: [{
-                        projectName: 'edge-mvc',
+                        projectName,
                         results: statuses.map(resultStatus => ({ status: resultStatus }))
                     }]
                 }]
@@ -134,6 +170,15 @@ function writeRunReport(directory, status) {
         }]
     });
     writeJson(path.join(directory, 'db-snapshot.json'), []);
+}
+
+function writeScreenshot(directory, project, name, recording, blackPixels) {
+    const screenshot = path.join(directory, 'screens', project, name);
+    const image = new PNG({ width: 1302, height: 1390 });
+    image.data.fill(255);
+    for (let i = 0; i < blackPixels; i++) image.data.writeUInt32BE(0x000000ff, i * 4);
+    writeJson(`${screenshot}.json`, { recording });
+    fs.writeFileSync(screenshot, PNG.sync.write(image));
 }
 
 function writeJson(file, value) {

@@ -1,3 +1,10 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "type": "screenshot-diff",
+      "path": "firefox-mvc/survey-page-3-filled.png",
+      "maxDiffRatio": 0.000081,
+      "reason": "The top Exit button border varied by one pixel on the same revision in scheduled runs 50068378550 and 50305143112 (146 pixels at 1302 x 1390)."
+    }
+  ]
 }

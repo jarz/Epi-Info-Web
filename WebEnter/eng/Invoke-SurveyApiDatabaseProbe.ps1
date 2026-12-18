@@ -29,7 +29,6 @@ $database = "EpiSurveyApiSynthetic_$id"
 $server = "(localdb)\$instance"
 $work = Join-Path $workspace "artifacts\tests\SurveyApiDatabase\$id"
 $created = $false
-$started = $false
 $workCreated = $false
 $succeeded = $false
 $previousApiKey = [Environment]::GetEnvironmentVariable('EPI_SURVEY_TEST_API_KEY', 'Process')
@@ -105,15 +104,6 @@ try {
 
     & (Join-Path $PSScriptRoot 'Initialize-IsolatedLocalDb.ps1') -Instance $instance
     $created = $true
-    try {
-        $ErrorActionPreference = 'Continue'
-        $startOutput = @(& SqlLocalDB.exe start $instance 2>&1)
-        $startExitCode = $LASTEXITCODE
-    }
-    finally { $ErrorActionPreference = 'Stop' }
-    if ($startOutput) { $startOutput | ForEach-Object { Write-Output $_.ToString() } }
-    if ($startExitCode -ne 0) { throw "Could not start the isolated LocalDB instance ($startExitCode)." }
-    $started = $true
     $publishLog = Join-Path $work 'publish.log'
     try {
         $ErrorActionPreference = 'Continue'
@@ -167,17 +157,13 @@ finally {
     try {
         if ($created -and (-not $KeepDatabase -or -not $succeeded)) {
             try {
-                if ($started) {
-                    $master = "Data Source=$server;Initial Catalog=master;Integrated Security=True"
-                    Invoke-Sql $master "IF DB_ID('$database') IS NOT NULL DROP DATABASE [$database]"
-                }
+                $master = "Data Source=$server;Initial Catalog=master;Integrated Security=True"
+                Invoke-Sql $master "IF DB_ID('$database') IS NOT NULL DROP DATABASE [$database]"
             }
             finally {
                 try {
-                    if ($started) {
-                        & SqlLocalDB.exe stop $instance
-                        if ($LASTEXITCODE -ne 0) { throw "Could not stop test instance $instance." }
-                    }
+                    & SqlLocalDB.exe stop $instance
+                    if ($LASTEXITCODE -ne 0) { throw "Could not stop test instance $instance." }
                 }
                 finally {
                     & SqlLocalDB.exe delete $instance

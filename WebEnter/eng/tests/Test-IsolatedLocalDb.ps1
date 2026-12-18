@@ -23,7 +23,7 @@ function SqlLocalDB.exe {
             $state.CreateCalls++
             if ($state.CreateCalls -le $state.FailCreates) {
                 $state.Present = $state.CreatePartial
-                & $env:ComSpec /c 'echo first native error 1>&2 & echo second native error 1>&2 & exit /b 42'
+                & $env:ComSpec /c "echo first native error 1>&2 & echo second native error 1>&2 & exit /b $($state.CreateFailureExitCode)"
             }
             else {
                 $state.Present = $true
@@ -31,11 +31,22 @@ function SqlLocalDB.exe {
                 'created'
             }
         }
+        'start' {
+            if ($name -cne $instance -or -not $state.Present) { throw "Cannot start instance: $name" }
+            $state.StartCalls++
+            if ($state.StartCalls -le $state.FailStarts) {
+                & $env:ComSpec /c 'echo SQL Server process failed to start 1>&2 & exit /b 0'
+            }
+            else {
+                $global:LASTEXITCODE = 0
+                'started'
+            }
+        }
         'delete' {
             if ($name -cne $instance) { throw "Unexpected instance: $name" }
             $state.DeleteCalls++
             if ($state.FailDelete) {
-                & $env:ComSpec /c 'echo deletion failed 1>&2 & exit /b 24'
+                & $env:ComSpec /c 'echo deletion failed 1>&2 & exit /b 0'
             }
             else {
                 $state.Present = $false
@@ -55,11 +66,14 @@ function Start-Sleep {
 function Reset-Scenario {
     $state.Present = $false
     $state.FailCreates = 0
+    $state.CreateFailureExitCode = 42
+    $state.FailStarts = 0
     $state.FailInfoAt = 0
     $state.FailDelete = $false
     $state.CreatePartial = $true
     $state.InfoCalls = 0
     $state.CreateCalls = 0
+    $state.StartCalls = 0
     $state.DeleteCalls = 0
     $state.Sleeps = @()
 }
@@ -74,11 +88,20 @@ function Invoke-Scenario {
 
 Reset-Scenario
 $state.FailCreates = 1
+$state.CreateFailureExitCode = 0
 $result = Invoke-Scenario
 if ($result.Failure -or $state.CreateCalls -ne 2 -or $state.DeleteCalls -ne 1 -or
-    -not $state.Present -or ($state.Sleeps -join ',') -ne '1' -or
+    $state.StartCalls -ne 1 -or -not $state.Present -or ($state.Sleeps -join ',') -ne '1' -or
     $result.Messages -notmatch 'first native error' -or $result.Messages -notmatch 'second native error') {
-    throw "Transient failure was not logged, cleaned up and retried: $($result | Out-String)"
+    throw "Zero-exit create failure was not logged, cleaned up and retried: $($result | Out-String)"
+}
+
+Reset-Scenario
+$state.FailStarts = 1
+$result = Invoke-Scenario
+if ($result.Failure -or $state.CreateCalls -ne 2 -or $state.StartCalls -ne 2 -or $state.DeleteCalls -ne 1 -or
+    -not $state.Present -or ($state.Sleeps -join ',') -ne '1' -or $result.Messages -notmatch 'SQL Server process failed to start') {
+    throw "Zero-exit startup failure was not logged, cleaned up and retried: $($result | Out-String)"
 }
 
 Reset-Scenario
@@ -126,7 +149,7 @@ Reset-Scenario
 $state.FailCreates = 1
 $state.FailDelete = $true
 $result = Invoke-Scenario
-if ($result.Failure -notmatch 'Could not remove the incomplete LocalDB instance .* \(24\)' -or
+if ($result.Failure -notmatch 'Could not remove the incomplete LocalDB instance .* \(reported an error on stderr despite exit code 0\)' -or
     $result.Messages -notmatch 'deletion failed' -or $state.CreateCalls -ne 1) {
     throw "Cleanup failure was not surfaced: $($result | Out-String)"
 }

@@ -54,8 +54,10 @@ the 168-test Web Enter unit baseline, and checks the published package and
 precompiled Razor views. It then runs offline Edge smokes against the published
 Report, desktop, and mobile layouts, followed by synthetic WCF/MVC validation
 using an isolated LocalDB database and temporary HTTPS certificate.
-LocalDB creation retries up to three times, logs native errors, and checks for
-an incomplete instance after each failure. Cleanup failures stop the probe.
+LocalDB creation and startup share three attempts. A native error on stderr
+counts as a failure even if SqlLocalDB exits with code zero. The probe logs
+the error and removes any incomplete owned instance before retrying; cleanup
+failures stop the probe before schema deployment.
 The configuration guard checks both MVC and external WCF host settings.
 Hosted Playwright runs the same sign-in, forms list, desktop save/reload,
 unsaved-change and email-validation dialogs, related-record navigation,
@@ -135,8 +137,10 @@ as visual regressions. Expected problems are recorded separately from known
 pre-existing problems; explicitly allowed errors do not produce server-error
 captures.
 
-Expected (intentional) differences must be listed in
-`eng\browser-tests\exhaustive\expected-differences.json`.
+Expected differences and verified rendering noise must be listed in
+`eng\browser-tests\exhaustive\expected-differences.json`. Only the Firefox
+filled page-three screenshot allows up to 0.0081% differing pixels (146 at
+the recorded size) for the observed Exit button border variation.
 
 Local run:
 
