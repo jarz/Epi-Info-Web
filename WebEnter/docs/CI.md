@@ -56,8 +56,10 @@ Report, desktop, and mobile layouts, followed by synthetic WCF/MVC validation
 using an isolated LocalDB database and temporary HTTPS certificate.
 LocalDB creation and startup share three attempts. A native error on stderr
 counts as a failure even if SqlLocalDB exits with code zero. The probe logs
-the error and removes any incomplete owned instance before retrying; cleanup
-failures stop the probe before schema deployment.
+the error and the tail of the isolated instance's SQL Server engine log (if
+present) before removing any incomplete instance and its leftover files so each
+retry starts clean. Pre-existing instances and files are never reused or
+removed. Cleanup failures stop the probe before schema deployment.
 The configuration guard checks both MVC and external WCF host settings.
 Hosted Playwright runs the same sign-in, forms list, desktop save/reload,
 unsaved-change and email-validation dialogs, related-record navigation,
